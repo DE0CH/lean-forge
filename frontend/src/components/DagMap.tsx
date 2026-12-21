@@ -58,7 +58,7 @@ export function DagMap({ curriculum, onSelectDrill }: DagMapProps) {
             className={`seg-btn ${selectedStage === 'ALL' ? 'seg-active' : ''}`}
             onClick={() => setSelectedStage('ALL')}
           >
-            All 9 stages
+            All {curriculum.stages.length} stages
           </button>
           {curriculum.stages.map((s) => (
             <button

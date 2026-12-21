@@ -464,4 +464,14 @@ mod tests {
             "def flip {β α : Type} (f : β → α) : α_extra → α := fun a => f a"
         );
     }
+
+    #[test]
+    fn drill_bank_loads_and_fresh_session_starts_at_s0_1() {
+        let bank = DrillBank::load_from_dir(Path::new("../drills")).expect("load drill bank");
+        assert_eq!(bank.stages[0].id, "S0");
+        assert_eq!(bank.nodes[0].id, "S0.1");
+        let plan = plan_session(&bank, &HashMap::new(), &HashMap::new(), Utc::now(), 8);
+        assert!(!plan.is_empty());
+        assert!(plan.iter().all(|item| item.node_id == "S0.1"));
+    }
 }

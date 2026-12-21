@@ -1,0 +1,459 @@
+[stage]
+id = "S0"
+number = 0
+title = "Lean 4 Syntax from Scratch"
+summary = "Reading and writing basic Lean 4: def, types, function calls, lambdas, pairs, and generic {α : Type} signatures."
+
+[[nodes]]
+id = "S0.1"
+title = "Values, Types & `def`"
+prereqs = []
+primer = """
+Every Lean declaration follows the same basic shape:
+`def name : Type := value`
+- `:` means "has type" (for example `42 : Nat`, `true : Bool`, `"hi" : String`).
+- `:=` means "is defined as" — the body starts right after `:=`.
+- Built-in everyday types: `Nat` (0, 1, 2, ...), `Bool` (`true`, `false`), `String` (`"hello"`).
+- `#check expr` asks Lean for an expression's type; `#eval expr` runs it.
+"""
+example_code = """
+def answer : Nat := 42
+def isReady : Bool := true
+#check answer
+#eval answer + 8
+"""
+
+[[nodes]]
+id = "S0.2"
+title = "Concrete Functions & Space Application"
+prereqs = ["S0.1"]
+primer = """
+Functions list parameters before `: ReturnType := body`:
+`def add (x : Nat) (y : Nat) : Nat := x + y`
+Parameters with the same type can share parentheses: `(x y : Nat)`.
+Lean calls functions with spaces, NOT parentheses: write `add 2 3`, not `add(2, 3)`.
+Use parentheses only to group nested calls: `double (add 2 3)` passes `add 2 3` into `double`.
+"""
+example_code = """
+def add (x y : Nat) : Nat := x + y
+def double (n : Nat) : Nat := n + n
+#eval double (add 2 3)
+"""
+
+[[nodes]]
+id = "S0.3"
+title = "Arrow Types (`→`) & Lambdas (`fun`)"
+prereqs = ["S0.2"]
+primer = """
+A function's type is written with an arrow `→` (type `\\to` + Tab/Space):
+- `Nat → Nat` takes a `Nat` and returns a `Nat`.
+- `Nat → Bool → String` takes a `Nat`, then a `Bool`, and returns a `String`.
+Anonymous functions (lambdas) use `fun x => body` (like `|x| body` in Rust or `lambda x: body` in Python).
+Functions can also be passed as arguments — `(f : Nat → Nat)` — or returned as values.
+"""
+example_code = """
+def addOne : Nat → Nat := fun n => n + 1
+def applyTo3 (f : Nat → Nat) : Nat := f 3
+#eval applyTo3 (fun n => n * 2)
+"""
+
+[[nodes]]
+id = "S0.4"
+title = "Pairs, `let` & Generic `{α : Type}` Signatures"
+prereqs = ["S0.3"]
+primer = """
+Three pieces complete everyday Lean signatures:
+- Pairs (`×`): `Nat × Bool` is a pair like `(3, true)`. Extract elements with `.1` and `.2`.
+- Local names (`let`): `let x := 10; x + x` introduces a local helper value.
+- Generics (`{α : Type}`): Greek letters `α, β, γ` are type variables (like `<A, B, C>` in Rust/TypeScript).
+  - `(x : α)` is an explicit argument you pass at call sites.
+  - `{α : Type}` is an implicit type argument Lean infers automatically from `(x : α)`.
+"""
+example_code = """
+def identity {α : Type} (x : α) : α := x
+def swapPair {α β : Type} (p : α × β) : β × α := (p.2, p.1)
+#check identity 42
+#eval swapPair (1, true)
+"""
+
+# --- S0.1 Drills ---
+
+[[drills]]
+id = "S0.1-a"
+node_id = "S0.1"
+title = "Your First `def`"
+mode = "term_forge"
+prompt = "Replace `sorry` so `answer` is a `Nat` with value `42`."
+starter_code = """
+def answer : Nat :=
+  sorry
+"""
+verify_decl = "answer"
+expected_type = "Nat"
+verify_footer = """
+example : answer = 42 := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Everything after `:=` is the value of `answer`.",
+  "Replace `sorry` with `42`."
+]
+reference_solution = """
+def answer : Nat :=
+  42
+"""
+explanation = "`def answer : Nat := 42` declares a constant named `answer`, asserts its type is `Nat`, and defines its value as `42`."
+
+[[drills]]
+id = "S0.1-b"
+node_id = "S0.1"
+title = "Fix the Type Annotation"
+mode = "diagnose"
+prompt = "`isReady` is supposed to be a `Bool` with value `true`, but its type annotation says `Nat`. Fix the type annotation so Lean accepts it."
+starter_code = """
+def isReady : Nat :=
+  true
+"""
+verify_decl = "isReady"
+expected_type = "Bool"
+verify_footer = """
+example : isReady = true := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Check the Infoview error: Lean expects `Nat` because of `: Nat`, but got `true : Bool`.",
+  "Change `: Nat` to `: Bool`."
+]
+reference_solution = """
+def isReady : Bool :=
+  true
+"""
+explanation = "In `def name : Type := value`, Lean always checks that `value` actually has the type written after `:`. Changing `: Nat` to `: Bool` matches `true`."
+
+[[drills]]
+id = "S0.1-c"
+node_id = "S0.1"
+title = "Reading `:` vs `:=`"
+mode = "predict"
+prompt = "Read the declaration `def score : Nat := 10 + 5`."
+starter_code = """
+def score : Nat := 10 + 5
+#check score
+"""
+predict_question = "In `def score : Nat := 10 + 5`, what do `:` and `:=` mean?"
+predict_choices = [
+  "`:` specifies the type (`Nat`), and `:=` starts the definition body (`10 + 5`)",
+  "`:` starts the body, and `:=` checks equality",
+  "`:` declares a mutable variable, and `:=` reassigns it",
+  "`:` and `:=` mean the exact same thing in Lean"
+]
+predict_answer_index = 0
+reference_solution = """
+def score : Nat := 10 + 5
+#check score
+"""
+explanation = "Always read `:` as 'has type' and `:=` as 'is defined as'. You will see this pair on every `def` and `theorem` in Lean."
+
+# --- S0.2 Drills ---
+
+[[drills]]
+id = "S0.2-a"
+node_id = "S0.2"
+title = "Write a `Nat` Function (`double`)"
+mode = "term_forge"
+prompt = "Implement `double` taking `n : Nat` and returning `n + n` (or `2 * n`)."
+starter_code = """
+def double (n : Nat) : Nat :=
+  sorry
+"""
+verify_decl = "double"
+expected_type = "Nat → Nat"
+verify_footer = """
+example : double 0 = 0 := rfl
+example : double 5 = 10 := rfl
+example : double 12 = 24 := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "The input parameter `n : Nat` is already in scope after `:=`.",
+  "Write `n + n` (or `2 * n`)."
+]
+reference_solution = """
+def double (n : Nat) : Nat :=
+  n + n
+"""
+explanation = "`(n : Nat)` introduces an explicit parameter `n` of type `Nat`, and `: Nat` is the return type. Notice in Term X-Ray that Lean records `double`'s full type as `Nat → Nat`."
+
+[[drills.variants]]
+label = "Renamed (twiceNat, k)"
+replacements = [["double", "twiceNat"], ["n", "k"]]
+
+[[drills]]
+id = "S0.2-b"
+node_id = "S0.2"
+title = "Two-Argument Function"
+mode = "term_forge"
+prompt = "Implement `addAndDouble` taking two `Nat`s `x` and `y` and returning `(x + y) * 2`."
+starter_code = """
+def addAndDouble (x y : Nat) : Nat :=
+  sorry
+"""
+verify_decl = "addAndDouble"
+expected_type = "Nat → Nat → Nat"
+verify_footer = """
+example : addAndDouble 1 2 = 6 := rfl
+example : addAndDouble 3 4 = 14 := rfl
+example : addAndDouble 0 5 = 10 := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "`(x y : Nat)` is shorthand for `(x : Nat) (y : Nat)`.",
+  "Write `(x + y) * 2`."
+]
+reference_solution = """
+def addAndDouble (x y : Nat) : Nat :=
+  (x + y) * 2
+"""
+explanation = "Multiple parameters of the same type can share parentheses: `(x y : Nat)`. In Term X-Ray, the function's type is `Nat → Nat → Nat`."
+
+[[drills]]
+id = "S0.2-c"
+node_id = "S0.2"
+title = "Fix Space Application Grouping"
+mode = "diagnose"
+prompt = "`inc inc n` fails because Lean parses it left-to-right as `(inc inc) n`, trying to pass `inc` itself as a `Nat`. Add parentheses so `inc` is applied to the result of `inc n`."
+starter_code = """
+def inc (n : Nat) : Nat := n + 1
+
+def incTwice (n : Nat) : Nat :=
+  inc inc n
+"""
+verify_decl = "incTwice"
+expected_type = "Nat → Nat"
+verify_footer = """
+example : incTwice 0 = 2 := rfl
+example : incTwice 4 = 6 := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "In Lean, `f g x` means `(f g) x`, NOT `f (g x)`.",
+  "Group the inner call: `inc (inc n)`."
+]
+reference_solution = """
+def inc (n : Nat) : Nat := n + 1
+
+def incTwice (n : Nat) : Nat :=
+  inc (inc n)
+"""
+explanation = "Function application in Lean uses spaces and groups left (`f g x` = `(f g) x`). Always wrap nested function calls in parentheses: `inc (inc n)`."
+
+# --- S0.3 Drills ---
+
+[[drills]]
+id = "S0.3-a"
+node_id = "S0.3"
+title = "Anonymous Function (`fun`)"
+mode = "term_forge"
+prompt = "Implement `addTen : Nat → Nat` using a `fun` lambda that adds `10` to its input."
+starter_code = """
+def addTen : Nat → Nat :=
+  sorry
+"""
+verify_decl = "addTen"
+expected_type = "Nat → Nat"
+verify_footer = """
+example : addTen 0 = 10 := rfl
+example : addTen 7 = 17 := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Write an anonymous function with `fun n => ...`.",
+  "Body: `fun n => n + 10`."
+]
+reference_solution = """
+def addTen : Nat → Nat :=
+  fun n => n + 10
+"""
+explanation = "`def addTen : Nat → Nat := fun n => n + 10` and `def addTen (n : Nat) : Nat := n + 10` produce the exact same function in Lean's kernel."
+
+[[drills.variants]]
+label = "Renamed (plusTen)"
+replacements = [["addTen", "plusTen"]]
+
+[[drills]]
+id = "S0.3-b"
+node_id = "S0.3"
+title = "Pass a Function as an Argument"
+mode = "term_forge"
+prompt = "`f` has type `Nat → Nat` (a function from `Nat` to `Nat`). Call `f` on `5`."
+starter_code = """
+def applyToFive (f : Nat → Nat) : Nat :=
+  sorry
+"""
+verify_decl = "applyToFive"
+expected_type = "(Nat → Nat) → Nat"
+verify_footer = """
+example : applyToFive (fun n => n + 1) = 6 := rfl
+example : applyToFive (fun n => n * 3) = 15 := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Apply `f` to `5` using a space (no parentheses needed).",
+  "Write `f 5`."
+]
+reference_solution = """
+def applyToFive (f : Nat → Nat) : Nat :=
+  f 5
+"""
+explanation = "Functions are ordinary values in Lean. `(f : Nat → Nat)` means `f` is a function argument, and `f 5` calls it on `5`."
+
+[[drills]]
+id = "S0.3-c"
+node_id = "S0.3"
+title = "Return a Function"
+mode = "term_forge"
+prompt = "`makeAdder` takes `k : Nat` and returns a new function `Nat → Nat` that adds `k` to its argument. Use `fun` to return that function."
+starter_code = """
+def makeAdder (k : Nat) : Nat → Nat :=
+  sorry
+"""
+verify_decl = "makeAdder"
+expected_type = "Nat → Nat → Nat"
+verify_footer = """
+example : makeAdder 3 4 = 7 := rfl
+example : makeAdder 10 5 = 15 := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Since the return type is `Nat → Nat`, return a lambda `fun n => ...`.",
+  "Write `fun n => k + n`."
+]
+reference_solution = """
+def makeAdder (k : Nat) : Nat → Nat :=
+  fun n => k + n
+"""
+explanation = "Notice that `def makeAdder (k : Nat) : Nat → Nat := fun n => k + n` has type `Nat → Nat → Nat` — the same type as a two-argument function! This is currying, which Stage 1 explores next."
+
+# --- S0.4 Drills ---
+
+[[drills]]
+id = "S0.4-a"
+node_id = "S0.4"
+title = "Reading `{α β : Type}`"
+mode = "predict"
+prompt = "Inspect the signature `def keepFirst {α β : Type} (a : α) (b : β) : α := a` and its call `keepFirst 42 true`."
+starter_code = """
+def keepFirst {α β : Type} (a : α) (b : β) : α := a
+#check keepFirst 42 true
+"""
+predict_question = "Why are `α` and `β` wrapped in curly braces `{α β : Type}` instead of parentheses?"
+predict_choices = [
+  "They are implicit generic type parameters — Lean infers `α = Nat` and `β = Bool` automatically from `42` and `true`",
+  "Curly braces open a statement block like in C or JavaScript",
+  "They create a finite set containing `α` and `β`",
+  "They mark `α` and `β` as optional arguments that default to `Nat`"
+]
+predict_answer_index = 0
+reference_solution = """
+def keepFirst {α β : Type} (a : α) (b : β) : α := a
+#check keepFirst 42 true
+"""
+explanation = "`{α β : Type}` works like `<A, B>` in Rust or TypeScript: `α` and `β` stand for any types, and the curly braces tell Lean to infer them automatically at call sites."
+
+[[drills]]
+id = "S0.4-b"
+node_id = "S0.4"
+title = "Generic Identity Function"
+mode = "term_forge"
+prompt = "Implement `identity`: for any type `α` and any value `x : α`, return `x` unchanged."
+starter_code = """
+def identity {α : Type} (x : α) : α :=
+  sorry
+"""
+verify_decl = "identity"
+expected_type = "{α : Type} → α → α"
+verify_footer = """
+example : identity 42 = 42 := rfl
+example : identity true = true := rfl
+example : identity "ok" = "ok" := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "You don't know what `α` is, so the only value of type `α` you have is `x`.",
+  "Replace `sorry` with `x`."
+]
+reference_solution = """
+def identity {α : Type} (x : α) : α :=
+  x
+"""
+explanation = "`{α : Type}` makes `identity` work on `Nat`, `Bool`, `String`, or any other type without writing the type argument at call sites."
+
+[[drills]]
+id = "S0.4-c"
+node_id = "S0.4"
+title = "Swap a Generic Pair"
+mode = "term_forge"
+prompt = "Given a pair `p : α × β`, return the reversed pair of type `β × α` using `p.1` (first element), `p.2` (second element), and `(..., ...)`."
+starter_code = """
+def swapPair {α β : Type} (p : α × β) : β × α :=
+  sorry
+"""
+verify_decl = "swapPair"
+expected_type = "{α β : Type} → α × β → β × α"
+verify_footer = """
+example : swapPair (1, true) = (true, 1) := rfl
+example : swapPair ("hi", 7) = (7, "hi") := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "`p.2` has type `β` and `p.1` has type `α`.",
+  "Construct the pair `(p.2, p.1)`."
+]
+reference_solution = """
+def swapPair {α β : Type} (p : α × β) : β × α :=
+  (p.2, p.1)
+"""
+explanation = "`α × β` is the pair (product) type, `(a, b)` builds a pair, and `.1` / `.2` extract the first and second components."
+
+[[drills.variants]]
+label = "Renamed types (A, B)"
+replacements = [["α", "A"], ["β", "B"], ["swapPair", "flipPair"]]
+
+[[drills]]
+id = "S0.4-d"
+node_id = "S0.4"
+title = "Stage 0 Capstone: Generic Function Application"
+mode = "term_forge"
+capstone = true
+prompt = "Read the signature `{α β : Type} (f : α → β) (x : α) : β` and implement `applyFn` by applying `f` to `x`. Once this passes, you have all the syntax needed for Stage 1!"
+starter_code = """
+def applyFn {α β : Type} (f : α → β) (x : α) : β :=
+  sorry
+"""
+verify_decl = "applyFn"
+expected_type = "{α β : Type} → (α → β) → α → β"
+verify_footer = """
+example : applyFn (fun n : Nat => n + 1) 4 = 5 := rfl
+example : applyFn (fun b : Bool => !b) true = false := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "`f` takes an `α` and returns a `β`, and `x` has type `α`.",
+  "Apply `f` to `x` with a space: `f x`."
+]
+reference_solution = """
+def applyFn {α β : Type} (f : α → β) (x : α) : β :=
+  f x
+"""
+explanation = "You can now read every piece of a Lean function signature: implicit generics `{α β : Type}`, function arguments `(f : α → β)`, value arguments `(x : α)`, return type `: β`, and space application `f x`."

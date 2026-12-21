@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { CurriculumResponse, DrillMode, NodeStatus, NodeView } from '../types'
 import { IconStar } from './Icons'
+import { FormattedText } from './FormattedText'
 
 const MODE_LABELS: Record<DrillMode, string> = {
   term_forge: 'Term Forge',
@@ -108,7 +109,9 @@ export function DagMap({ curriculum, onSelectDrill }: DagMapProps) {
                     <div className="node-header">
                       <div className="node-id-title">
                         <span className="node-id">{node.id}</span>
-                        <h3 className="node-title">{node.title}</h3>
+                        <h3 className="node-title">
+                          <FormattedText text={node.title} />
+                        </h3>
                       </div>
                       <div className="status-pip-wrap">
                         <span className={`status-pip pip-${node.status}`} aria-hidden="true" />
@@ -141,7 +144,9 @@ export function DagMap({ curriculum, onSelectDrill }: DagMapProps) {
 
                     {isExpanded && (
                       <div className="node-primer-box">
-                        <p className="primer-text">{node.primer}</p>
+                        <p className="primer-text">
+                          <FormattedText text={node.primer} />
+                        </p>
                         <pre className="example-pre">{node.example_code}</pre>
                       </div>
                     )}
@@ -164,7 +169,7 @@ export function DagMap({ curriculum, onSelectDrill }: DagMapProps) {
                                   <IconStar size={14} />
                                 </span>
                               )}
-                              {d.title}
+                              <FormattedText text={d.title} />
                             </span>
                             <span className="drill-mode-tag">{MODE_LABELS[d.mode]}</span>
                           </button>

@@ -9,10 +9,13 @@ id = "S2.1"
 title = "Prop & Implication as Functions"
 prereqs = ["S1.1"]
 primer = """
-Under Curry-Howard, a proposition `P : Prop` is a type, and a proof `h : P` is a term of that type.
-Implication `P → Q` is literally the function type from proofs of `P` to proofs of `Q`.
-Proving `P → Q` means writing `fun hp => ...` producing a proof of `Q`.
-Applying `f : P → Q` to `hp : P` (`f hp`) is modus ponens.
+**In Lean (object level):**
+- A proposition `P : Prop` is a type, and an inhabitant `hp : P` is a value (called a witness or proof term) of that type.
+- Lean has only one arrow `→`: `P → Q` is the same function-type construct as `Nat → Bool`. Build a term of type `P → Q` with `fun hp => ...`, and apply `f : P → Q` to `hp : P` with `f hp : Q`.
+
+**Why this encodes logic (meta level):**
+- Constructing a closed term of type `P` (without `sorry`) establishes that `P` is inhabited — which is how Lean represents that `P` is provable.
+- Under this correspondence, the kernel's function-application typing rule (from `f : P → Q` and `hp : P`, derive `f hp : Q`) acts as the modus ponens inference rule.
 """
 example_code = """
 theorem modus_ponens (P Q : Prop) (hp : P) (f : P → Q) : Q := f hp
@@ -109,7 +112,7 @@ expected_type = "(P Q R : Prop) → (P → Q) → (Q → R) → P → R"
 forbid_tactics = true
 allowed_axioms = []
 hints = [
-  "Notice this is literally function composition (`comp` from Stage 1) in `Prop`!",
+  "Notice this is the exact same term as function composition (`comp` from Stage 1), just in `Prop`.",
   "Skeleton: `fun hpq hqr hp => hqr (?_ ?_)`"
 ]
 reference_solution = """

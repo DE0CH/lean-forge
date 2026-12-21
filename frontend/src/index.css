@@ -896,6 +896,16 @@ button:disabled {
   color: var(--ink);
 }
 
+.inline-code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--ground);
+  border: 1px solid var(--rule);
+  color: var(--ink);
+}
+
 .example-pre,
 .goal-pre,
 .xray-pre,

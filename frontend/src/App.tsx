@@ -4,6 +4,7 @@ import type { CurriculumResponse, SessionItem, SessionResponse } from './types'
 import { DagMap } from './components/DagMap'
 import { Workspace } from './components/Workspace'
 import { Playground } from './components/Playground'
+import { FormattedText } from './components/FormattedText'
 import { IconMoon, IconPlay, IconRefresh, IconSun } from './components/Icons'
 
 type Tab = 'session' | 'dag' | 'playground'
@@ -267,7 +268,7 @@ export function App() {
                           <span className="session-node-id">{item.node_id}</span>
                           <span className="session-drill-main">
                             <span className="session-drill-title">
-                              {info?.title ?? item.drill_id}
+                              <FormattedText text={info?.title ?? item.drill_id} />
                             </span>
                             <span className="session-reason">{item.reason}</span>
                           </span>
@@ -304,7 +305,7 @@ export function App() {
                       />
                       <span className="history-node">{a.node_id}</span>
                       <span className="history-drill">
-                        {drillTitleMap.get(a.drill_id)?.title ?? a.drill_id}
+                        <FormattedText text={drillTitleMap.get(a.drill_id)?.title ?? a.drill_id} />
                       </span>
                       <span className="history-status">{a.passed ? 'Verified' : 'Failed'}</span>
                       <span className="history-time">{a.elapsed_secs}s</span>

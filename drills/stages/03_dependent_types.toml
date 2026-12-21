@@ -10,7 +10,7 @@ title = "Dependent Functions (Π-Types & ∀)"
 prereqs = ["S1.2", "S2.1"]
 primer = """
 A dependent function `(x : α) → β x` has a return type that depends on the input VALUE `x`.
-Universal quantification `∀ x : α, P x` is literally identical to `(x : α) → P x` when `P x : Prop`.
+Universal quantification `∀ x : α, P x` is the exact same construct as `(x : α) → P x` when `P x : Prop`.
 Ordinary implication `P → Q` is just the special case where the return type ignores `x`.
 """
 example_code = """
@@ -103,7 +103,7 @@ expected_type = "{α β : Type} → (R : α → β → Prop) → (∀ x, ∀ y, 
 forbid_tactics = true
 allowed_axioms = []
 hints = [
-  "Remember `flip` from Stage 1? This is literally `flip` with a dependent return type `R x y`!",
+  "Remember `flip` from Stage 1? This has the exact same lambda body, just with a dependent return type `R x y`.",
   "Skeleton: `fun h y x => h ?_ ?_`"
 ]
 reference_solution = """
@@ -248,7 +248,7 @@ theorem not_exists_iff {α : Type} (P : α → Prop) :
     (¬∃ x, P x) ↔ (∀ x, ¬P x) :=
   ⟨fun h x hx => h ⟨x, hx⟩, fun h ⟨x, hx⟩ => h x hx⟩
 """
-explanation = "Notice the uncanny symmetry with currying: `(Σ → False) ↔ (Π → False)` is literally dependent currying!"
+explanation = "Notice the symmetry with currying: `(Σ → False) ↔ (Π → False)` is dependent currying applied to `False`."
 
 [[drills.variants]]
 label = "Renamed types (T, Pred)"

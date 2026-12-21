@@ -1,0 +1,509 @@
+[stage]
+id = "S9"
+number = 9
+title = "Inside the Proof Assistant: Meta & Capstones"
+summary = "Kernel trust boundary, macros and custom tactics, Cantor's theorem, verified optimizer, and intrinsically typed STLC."
+
+[[nodes]]
+id = "S9.1"
+title = "Kernel Trust Boundary & Axiom Audit"
+prereqs = ["S6.5", "S8.2"]
+primer = """
+Lean follows the LCF / de Bruijn architecture: the elaborator, typeclass search, `simp`, `omega`, and custom tactics are ALL **untrusted**.
+They merely produce a raw kernel term that a tiny, independent C++ kernel type-checks from scratch.
+A theorem is trustworthy once `#print axioms` shows only the axioms you intentionally accept (`[]` for pure constructive, or `propext`/`Quot.sound`/`Classical.choice`).
+"""
+example_code = """
+theorem trusted_demo (P : Prop) : P → P := by
+  intro h
+  exact h
+#drill_xray trusted_demo
+"""
+
+[[nodes]]
+id = "S9.2"
+title = "Macros & Tiny Custom Tactics"
+prereqs = ["S6.4"]
+primer = """
+In Lean 4, tactics are just metaprograms transforming syntax and proof goals.
+Simple tactics take ONE line using `macro`:
+`macro "my_triv" : tactic => `(tactic| first | rfl | assumption)`
+Even custom tactics cannot violate soundness—their output is still checked by the kernel!
+"""
+example_code = """
+macro "my_triv" : tactic => `(tactic| first | rfl | assumption)
+theorem macro_demo (P : Prop) (h : P) : P := by my_triv
+#drill_xray macro_demo
+"""
+
+[[nodes]]
+id = "S9.3"
+title = "Grand Capstones"
+prereqs = ["S9.1", "S9.2"]
+primer = """
+Everything you built—Curry-Howard, dependent types, `Eq.rec`, structural induction, tactics, and universes—converges in three clean, self-contained theorems:
+1. Cantor's Theorem (zero axioms)
+2. Soundness of a constant-folding expression optimizer
+3. An intrinsically typed Simply Typed Lambda Calculus evaluator (type-safe by construction!).
+"""
+example_code = """
+#check @Function.Surjective
+"""
+
+# --- S9.1 Drills ---
+
+[[drills]]
+id = "S9.1-a"
+node_id = "S9.1"
+title = "Kernel Trust Boundary"
+mode = "predict"
+prompt = "Suppose someone writes a buggy custom tactic in Lean 4 that tries to fake a proof of `False`."
+starter_code = """
+-- Even if a tactic produces a malformed Expr, the kernel rejects it before adding to the Environment.
+#check @Lean.Environment
+"""
+predict_question = "Can a buggy `macro` or user-written tactic (without `sorry`/`axiom`/`unsafe`) cause Lean to accept a false theorem?"
+predict_choices = [
+  "No — every proof term produced by any tactic is independently type-checked by Lean's small trusted kernel",
+  "Yes — tactics bypass the kernel for speed",
+  "Yes — `simp` and `omega` are trusted directly without kernel checking",
+  "Only if the tactic uses `induction`"
+]
+predict_answer_index = 0
+reference_solution = """
+example (P : Prop) (h : P) : P := by exact h
+"""
+explanation = "This is the de Bruijn criterion: tactics are untrusted proof *producers*, and the small kernel is the sole *checker*."
+
+[[drills]]
+id = "S9.1-b"
+node_id = "S9.1"
+title = "Eliminate the Accidental `Classical.choice`"
+mode = "diagnose"
+prompt = "This proof of `¬(P ∧ ¬P)` accidentally invokes `by_cases` (pulling in `Classical.choice`, which fails our zero-axiom audit!). Rewrite it constructively so `#print axioms` is EMPTY."
+starter_code = """
+theorem no_contradiction (P : Prop) : ¬(P ∧ ¬P) := by
+  by_cases hp : P
+  · intro ⟨_, hnp⟩
+    exact hnp hp
+  · intro ⟨p, _⟩
+    exact hp p
+"""
+verify_decl = "no_contradiction"
+expected_type = "(P : Prop) → ¬(P ∧ ¬P)"
+forbid_tactics = false
+allowed_axioms = []
+hints = [
+  "You don't need `by_cases` at all! Just `intro ⟨hp, hnp⟩; exact hnp hp` (or term `fun ⟨hp, hnp⟩ => hnp hp`)."
+]
+reference_solution = """
+theorem no_contradiction (P : Prop) : ¬(P ∧ ¬P) := by
+  intro ⟨hp, hnp⟩
+  exact hnp hp
+"""
+explanation = "Auditing axioms catches unnecessary classical dependencies and keeps proofs cleaner and constructively valid."
+
+[[drills]]
+id = "S9.1-c"
+node_id = "S9.1"
+title = "Zero-Axiom Combined Challenge"
+mode = "term_forge"
+prompt = "Prove `∀ {α : Type} (P : α → Prop) {a b : α}, a = b → (∀ x, P x → ¬P x) → ¬P b` using raw terms with ZERO axioms."
+starter_code = """
+theorem zero_axiom_combo {α : Type} (P : α → Prop) {a b : α} :
+    a = b → (∀ x, P x → ¬P x) → ¬P b :=
+  sorry
+"""
+verify_decl = "zero_axiom_combo"
+expected_type = "{α : Type} → (P : α → Prop) → {a b : α} → a = b → (∀ x, P x → ¬P x) → ¬P b"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "You don't even need `a = b`—just `fun _ h hpb => h b hpb hpb`! (Or transport `hpb` to `P a` first—both have zero axioms!)"
+]
+reference_solution = """
+theorem zero_axiom_combo {α : Type} (P : α → Prop) {a b : α} :
+    a = b → (∀ x, P x → ¬P x) → ¬P b :=
+  fun _ h hpb => h b hpb hpb
+"""
+explanation = "Clean, zero-axiom proof term combining `∀`, `¬`, and `Eq`."
+
+# --- S9.2 Drills ---
+
+[[drills]]
+id = "S9.2-a"
+node_id = "S9.2"
+title = "Write Your First Tactic Macro (`my_triv`)"
+mode = "build_core"
+prompt = "Define a 1-line macro `my_triv` that tries `rfl`, then `assumption`, then `trivial`, and use it to close `macro_test`."
+starter_code = """
+namespace Sandbox
+
+macro "my_triv" : tactic =>
+  sorry
+
+theorem macro_test (P : Prop) (hp : P) (n : Nat) : (n + 0 = n) ∧ P := by
+  constructor
+  · my_triv
+  · my_triv
+
+end Sandbox
+"""
+verify_decl = "Sandbox.macro_test"
+expected_type = "(P : Prop) → P → (n : Nat) → (n + 0 = n) ∧ P"
+forbid_tactics = false
+allowed_axioms = []
+hints = [
+  "Syntax quote a tactic combinator with backtick: `` `(tactic| first | rfl | assumption | trivial) ``."
+]
+reference_solution = """
+namespace Sandbox
+
+macro "my_triv" : tactic =>
+  `(tactic| first | rfl | assumption | trivial)
+
+theorem macro_test (P : Prop) (hp : P) (n : Nat) : (n + 0 = n) ∧ P := by
+  constructor
+  · my_triv
+  · my_triv
+
+end Sandbox
+"""
+explanation = "Check Term X-Ray: the kernel sees only `⟨rfl, hp⟩`—your `my_triv` macro expanded completely before kernel checking."
+
+[[drills]]
+id = "S9.2-b"
+node_id = "S9.2"
+title = "Recursive Tactic Macro (`split_ands`)"
+mode = "build_core"
+prompt = "Define `macro \"split_ands\" : tactic` that repeatedly splits nested `∧` goals with `constructor` and closes leaves with `assumption` or `rfl`."
+starter_code = """
+namespace Sandbox
+
+macro "split_ands" : tactic =>
+  sorry
+
+theorem split_demo (A B C : Prop) (ha : A) (hb : B) (hc : C) :
+    (A ∧ B) ∧ (C ∧ (2 + 2 = 4)) := by
+  split_ands
+
+end Sandbox
+"""
+verify_decl = "Sandbox.split_demo"
+expected_type = "(A B C : Prop) → A → B → C → (A ∧ B) ∧ (C ∧ (2 + 2 = 4))"
+forbid_tactics = false
+allowed_axioms = []
+hints = [
+  "Use `repeat (first | constructor | assumption | rfl)` inside `` `(tactic| ...) ``!"
+]
+reference_solution = """
+namespace Sandbox
+
+macro "split_ands" : tactic =>
+  `(tactic| repeat (first | constructor | assumption | rfl))
+
+theorem split_demo (A B C : Prop) (ha : A) (hb : B) (hc : C) :
+    (A ∧ B) ∧ (C ∧ (2 + 2 = 4)) := by
+  split_ands
+
+end Sandbox
+"""
+explanation = "With one line of Lean syntax quotation, you built an automated decision procedure for nested conjunctions."
+
+[[drills]]
+id = "S9.2-c"
+node_id = "S9.2"
+title = "Bridge: Inspect Macro Expansion in Term X-Ray"
+mode = "bridge"
+prompt = "Write a custom `intro_swap` macro that runs `intro h; exact ⟨h.2, h.1⟩`, use it on `swap_macro_thm`, and verify Term X-Ray shows a plain `fun h => ⟨h.right, h.left⟩`."
+starter_code = """
+namespace Sandbox
+
+macro "intro_swap" : tactic =>
+  sorry
+
+theorem swap_macro_thm (P Q : Prop) : P ∧ Q → Q ∧ P := by
+  intro_swap
+
+end Sandbox
+"""
+verify_decl = "Sandbox.swap_macro_thm"
+expected_type = "(P Q : Prop) → P ∧ Q → Q ∧ P"
+forbid_tactics = false
+allowed_axioms = []
+hints = [
+  "Write `` `(tactic| (intro h; exact ⟨h.2, h.1⟩)) ``."
+]
+reference_solution = """
+namespace Sandbox
+
+macro "intro_swap" : tactic =>
+  `(tactic| (intro h; exact ⟨h.2, h.1⟩))
+
+theorem swap_macro_thm (P Q : Prop) : P ∧ Q → Q ∧ P := by
+  intro_swap
+
+end Sandbox
+"""
+explanation = "Notice Lean's hygienic macros: `h` inside the macro never collides with outer names, and the kernel receives the exact same term as a hand-written proof."
+
+# --- S9.3 Grand Capstones ---
+
+[[drills]]
+id = "S9.3-a"
+node_id = "S9.3"
+title = "Capstone 1: Cantor's Theorem (Zero Axioms)"
+mode = "term_forge"
+capstone = true
+prompt = "Prove Cantor's Theorem: there is no surjection `f : α → (α → Prop)`! Prove it purely in term mode with ZERO axioms."
+starter_code = """
+theorem cantor {α : Type} (f : α → (α → Prop)) :
+    ¬(∀ g : α → Prop, ∃ a : α, f a = g) :=
+  sorry
+"""
+verify_decl = "cantor"
+expected_type = "{α : Type} → (f : α → α → Prop) → ¬(∀ g : α → Prop, ∃ a, f a = g)"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Define the diagonal predicate `let diag : α → Prop := fun x => ¬f x x`.",
+  "Apply `hsurj diag` to get `⟨a, ha⟩` where `ha : f a = diag`.",
+  "From `ha`, derive `heq : f a a = ¬f a a` via `congrFun ha a`! Then build `hn : ¬f a a := fun hfa => Eq.mp heq hfa hfa` and pass `Eq.mpr heq hn` to `hn`!"
+]
+reference_solution = """
+theorem cantor {α : Type} (f : α → (α → Prop)) :
+    ¬(∀ g : α → Prop, ∃ a : α, f a = g) :=
+  fun hsurj =>
+    let diag : α → Prop := fun x => ¬f x x
+    match hsurj diag with
+    | ⟨a, ha⟩ =>
+      let heq : f a a = ¬f a a := congrFun ha a
+      let hn : ¬f a a := fun hfa => Eq.mp heq hfa hfa
+      hn (Eq.mpr heq hn)
+"""
+explanation = "Cantor's Theorem in 7 lines of pure, axiom-free type theory—using `∀`, `∃`, `¬`, `Eq.mp`/`Eq.mpr`, and `congrFun` together!"
+
+[[drills]]
+id = "S9.3-b"
+node_id = "S9.3"
+title = "Capstone 2: Verified Expression Optimizer"
+mode = "build_core"
+capstone = true
+prompt = "Implement `opt` (folding `add e (lit 0) => e` and `add (lit 0) e => e` recursively) and prove `opt_sound : ∀ env e, eval env (opt e) = eval env e`!"
+starter_code = """
+namespace Sandbox
+
+inductive Expr : Type where
+  | lit : Nat → Expr
+  | var : String → Expr
+  | add : Expr → Expr → Expr
+
+def eval (env : String → Nat) : Expr → Nat
+  | Expr.lit n => n
+  | Expr.var x => env x
+  | Expr.add e1 e2 => eval env e1 + eval env e2
+
+def opt : Expr → Expr
+  | Expr.lit n => Expr.lit n
+  | Expr.var x => Expr.var x
+  | Expr.add e1 e2 =>
+    match opt e1 with
+    | Expr.lit 0 => opt e2
+    | Expr.lit (k + 1) =>
+      match opt e2 with
+      | Expr.lit 0 => Expr.lit (k + 1)
+      | Expr.lit (m + 1) => Expr.add (Expr.lit (k + 1)) (Expr.lit (m + 1))
+      | Expr.var y => Expr.add (Expr.lit (k + 1)) (Expr.var y)
+      | Expr.add a b => Expr.add (Expr.lit (k + 1)) (Expr.add a b)
+    | Expr.var x =>
+      match opt e2 with
+      | Expr.lit 0 => Expr.var x
+      | Expr.lit (m + 1) => Expr.add (Expr.var x) (Expr.lit (m + 1))
+      | Expr.var y => Expr.add (Expr.var x) (Expr.var y)
+      | Expr.add a b => Expr.add (Expr.var x) (Expr.add a b)
+    | Expr.add a b =>
+      match opt e2 with
+      | Expr.lit 0 => Expr.add a b
+      | Expr.lit (m + 1) => Expr.add (Expr.add a b) (Expr.lit (m + 1))
+      | Expr.var y => Expr.add (Expr.add a b) (Expr.var y)
+      | Expr.add c d => Expr.add (Expr.add a b) (Expr.add c d)
+
+theorem opt_sound (env : String → Nat) (e : Expr) :
+    eval env (opt e) = eval env e := by
+  sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.opt_sound"
+expected_type = "(env : String → Nat) → (e : Sandbox.Expr) → Sandbox.eval env (Sandbox.opt e) = Sandbox.eval env e"
+forbid_tactics = false
+allowed_axioms = ["propext"]
+hints = [
+  "Run `induction e with | lit n => rfl | var x => rfl | add e1 e2 ih1 ih2 => ...`.",
+  "Inside `add`, `simp only [opt, eval]; rw [← ih1, ← ih2]` then case split on `opt e1` and `opt e2`!"
+]
+reference_solution = """
+namespace Sandbox
+
+inductive Expr : Type where
+  | lit : Nat → Expr
+  | var : String → Expr
+  | add : Expr → Expr → Expr
+
+def eval (env : String → Nat) : Expr → Nat
+  | Expr.lit n => n
+  | Expr.var x => env x
+  | Expr.add e1 e2 => eval env e1 + eval env e2
+
+def opt : Expr → Expr
+  | Expr.lit n => Expr.lit n
+  | Expr.var x => Expr.var x
+  | Expr.add e1 e2 =>
+    match opt e1 with
+    | Expr.lit 0 => opt e2
+    | Expr.lit (k + 1) =>
+      match opt e2 with
+      | Expr.lit 0 => Expr.lit (k + 1)
+      | Expr.lit (m + 1) => Expr.add (Expr.lit (k + 1)) (Expr.lit (m + 1))
+      | Expr.var y => Expr.add (Expr.lit (k + 1)) (Expr.var y)
+      | Expr.add a b => Expr.add (Expr.lit (k + 1)) (Expr.add a b)
+    | Expr.var x =>
+      match opt e2 with
+      | Expr.lit 0 => Expr.var x
+      | Expr.lit (m + 1) => Expr.add (Expr.var x) (Expr.lit (m + 1))
+      | Expr.var y => Expr.add (Expr.var x) (Expr.var y)
+      | Expr.add a b => Expr.add (Expr.var x) (Expr.add a b)
+    | Expr.add a b =>
+      match opt e2 with
+      | Expr.lit 0 => Expr.add a b
+      | Expr.lit (m + 1) => Expr.add (Expr.add a b) (Expr.lit (m + 1))
+      | Expr.var y => Expr.add (Expr.add a b) (Expr.var y)
+      | Expr.add c d => Expr.add (Expr.add a b) (Expr.add c d)
+
+theorem opt_sound (env : String → Nat) (e : Expr) :
+    eval env (opt e) = eval env e := by
+  induction e with
+  | lit n => rfl
+  | var x => rfl
+  | add e1 e2 ih1 ih2 =>
+    simp only [opt, eval]
+    rw [← ih1, ← ih2]
+    cases opt e1 with
+    | lit n =>
+      cases n with
+      | zero => simp [eval]
+      | succ k =>
+        cases opt e2 with
+        | lit m => cases m <;> simp [eval]
+        | var _ => simp [eval]
+        | add _ _ => simp [eval]
+    | var _ =>
+      cases opt e2 with
+      | lit m => cases m <;> simp [eval]
+      | var _ => simp [eval]
+      | add _ _ => simp [eval]
+    | add _ _ =>
+      cases opt e2 with
+      | lit m => cases m <;> simp [eval]
+      | var _ => simp [eval]
+      | add _ _ => simp [eval]
+
+end Sandbox
+"""
+explanation = "You just formally verified a recursive compiler pass over an AST—every case is guaranteed semantics-preserving by the kernel."
+
+[[drills]]
+id = "S9.3-c"
+node_id = "S9.3"
+title = "Capstone 3: Intrinsically Typed STLC Evaluator"
+mode = "build_core"
+capstone = true
+prompt = "Bringing Stage 1 full circle! Given an intrinsically typed Simply Typed Lambda Calculus `Term Γ τ` (where ill-typed terms cannot even be written), implement the type-safe evaluator `evalTerm : Env Γ → Term Γ τ → Ty.denote τ`!"
+starter_code = """
+namespace Sandbox
+
+inductive Ty : Type where
+  | nat : Ty
+  | arr : Ty → Ty → Ty
+
+def Ty.denote : Ty → Type
+  | Ty.nat => Nat
+  | Ty.arr a b => a.denote → b.denote
+
+inductive HasVar : List Ty → Ty → Type where
+  | here  : HasVar (τ :: Γ) τ
+  | there : HasVar Γ τ → HasVar (σ :: Γ) τ
+
+inductive Term : List Ty → Ty → Type where
+  | lit : Nat → Term Γ Ty.nat
+  | var : HasVar Γ τ → Term Γ τ
+  | lam : Term (σ :: Γ) τ → Term Γ (Ty.arr σ τ)
+  | app : Term Γ (Ty.arr σ τ) → Term Γ σ → Term Γ τ
+
+inductive Env : List Ty → Type where
+  | nil  : Env []
+  | cons : τ.denote → Env Γ → Env (τ :: Γ)
+
+def Env.lookup : Env Γ → HasVar Γ τ → τ.denote
+  | Env.cons v _, HasVar.here => v
+  | Env.cons _ env, HasVar.there h => env.lookup h
+
+def evalTerm : Env Γ → Term Γ τ → τ.denote
+  | env, Term.lit n => sorry
+  | env, Term.var x => sorry
+  | env, Term.lam body => sorry
+  | env, Term.app f arg => sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.evalTerm"
+expected_type = "{Γ : List Sandbox.Ty} → {τ : Sandbox.Ty} → Sandbox.Env Γ → Sandbox.Term Γ τ → τ.denote"
+verify_footer = """
+-- Evaluate `(λ x : Nat => x) 42` in empty environment:
+example : Sandbox.evalTerm Sandbox.Env.nil (Sandbox.Term.app (Sandbox.Term.lam (Sandbox.Term.var Sandbox.HasVar.here)) (Sandbox.Term.lit 42)) = (42 : Nat) := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "`lit n => n`, `var x => env.lookup x`.",
+  "`lam body => fun v => evalTerm (Env.cons v env) body`.",
+  "`app f arg => (evalTerm env f) (evalTerm env arg)`."
+]
+reference_solution = """
+namespace Sandbox
+
+inductive Ty : Type where
+  | nat : Ty
+  | arr : Ty → Ty → Ty
+
+def Ty.denote : Ty → Type
+  | Ty.nat => Nat
+  | Ty.arr a b => a.denote → b.denote
+
+inductive HasVar : List Ty → Ty → Type where
+  | here  : HasVar (τ :: Γ) τ
+  | there : HasVar Γ τ → HasVar (σ :: Γ) τ
+
+inductive Term : List Ty → Ty → Type where
+  | lit : Nat → Term Γ Ty.nat
+  | var : HasVar Γ τ → Term Γ τ
+  | lam : Term (σ :: Γ) τ → Term Γ (Ty.arr σ τ)
+  | app : Term Γ (Ty.arr σ τ) → Term Γ σ → Term Γ τ
+
+inductive Env : List Ty → Type where
+  | nil  : Env []
+  | cons : τ.denote → Env Γ → Env (τ :: Γ)
+
+def Env.lookup : Env Γ → HasVar Γ τ → τ.denote
+  | Env.cons v _, HasVar.here => v
+  | Env.cons _ env, HasVar.there h => env.lookup h
+
+def evalTerm : Env Γ → Term Γ τ → τ.denote
+  | _, Term.lit n => n
+  | env, Term.var x => env.lookup x
+  | env, Term.lam body => fun v => evalTerm (Env.cons v env) body
+  | env, Term.app f arg => (evalTerm env f) (evalTerm env arg)
+
+end Sandbox
+"""
+explanation = "Type safety is guaranteed by construction: no runtime type tags, no `Option`, no stuck states—`evalTerm` directly interprets STLC into Lean's own host functions!"

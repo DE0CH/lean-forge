@@ -1,0 +1,478 @@
+[stage]
+id = "S4"
+number = 4
+title = "Equality from First Principles"
+summary = "Definitional vs propositional equality, Martin-Löf identity type and Eq.rec, calc and transport, and extensionality axioms."
+
+[[nodes]]
+id = "S4.1"
+title = "Definitional vs. Propositional Equality"
+prereqs = ["S1.4", "S3.1"]
+primer = """
+Definitional equality is automatic kernel reduction (`rfl`).
+Propositional equality `a = b` (`Eq a b`) is a *type* whose proofs can be constructed by induction or axioms and used to substitute `a` for `b` via `Eq.subst`.
+Always check which argument a recursive function matches on (`List.append` matches on the FIRST list; `Nat.add` matches on the SECOND `Nat`).
+"""
+example_code = """
+example {α : Type} (xs : List α) : [] ++ xs = xs := rfl
+example {α : Type} (P : α → Prop) {a b : α} (h : a = b) (hp : P a) : P b := Eq.subst h hp
+"""
+
+[[nodes]]
+id = "S4.2"
+title = "Martin-Löf Identity Type & Eq.rec"
+prereqs = ["S4.1"]
+primer = """
+`Eq` is an inductive family with ONE constructor: `Eq.refl a : a = a`.
+Its eliminator `Eq.rec` (the J-rule) says: to prove a motive `P b h` for any `h : a = b`, it suffices to prove `P a rfl`.
+Symmetry (`Eq.symm`), transitivity (`Eq.trans`), and congruence (`congrArg`) all derive from `Eq.rec` alone!
+"""
+example_code = """
+theorem symm_via_match {α : Type} {a b : α} (h : a = b) : b = a :=
+  match h with
+  | rfl => rfl
+#drill_xray symm_via_match
+"""
+
+[[nodes]]
+id = "S4.3"
+title = "Calculational Proofs & Dependent Transport"
+prereqs = ["S4.2", "S3.4"]
+primer = """
+`calc` chains equalities step-by-step using `Eq.trans` under the hood.
+When `n = m` is only propositionally equal, `v : MyVec α n` does NOT automatically have type `MyVec α m`.
+Transport `v` along `h : n = m` using `h ▸ v` (notation for `Eq.rec`), or `match h with | rfl => v`.
+"""
+example_code = """
+theorem chain_demo {α : Type} {a b c : α} (h1 : a = b) (h2 : b = c) : a = c :=
+  calc
+    a = b := h1
+    _ = c := h2
+"""
+
+[[nodes]]
+id = "S4.4"
+title = "Extensionality Axioms (funext & propext)"
+prereqs = ["S4.2"]
+primer = """
+In pure MLTT, pointwise-equal functions `∀ x, f x = g x` are NOT provably equal (`f = g`), and equivalent propositions `P ↔ Q` are NOT provably equal (`P = Q`).
+Lean adds two extensionality axioms to its kernel: `propext` and `Quot.sound` (from which `funext` is derived!).
+Inspect `#print axioms` (or Term X-Ray) to see exactly when extensionality enters a proof.
+"""
+example_code = """
+theorem prop_comm (P Q : Prop) : (P ∧ Q) = (Q ∧ P) :=
+  propext ⟨fun h => ⟨h.2, h.1⟩, fun h => ⟨h.2, h.1⟩⟩
+#drill_xray prop_comm
+"""
+
+# --- S4.1 Drills ---
+
+[[drills]]
+id = "S4.1-a"
+node_id = "S4.1"
+title = "DefEq vs. PropEq Triage (`List.append`)"
+mode = "predict"
+prompt = "In Lean 4 core, `List.append` (`++`) pattern-matches on its FIRST list (`[] ++ ys = ys`, `(x :: xs) ++ ys = x :: (xs ++ ys)`)."
+starter_code = """
+example {α : Type} (xs : List α) : [] ++ xs = xs := rfl
+-- Compare with: example {α : Type} (xs : List α) : xs ++ [] = xs := rfl
+"""
+predict_question = "Which `List.append` identity holds by `rfl` for an arbitrary `xs : List α`?"
+predict_choices = [
+  "Only `[] ++ xs = xs` holds by `rfl`; `xs ++ [] = xs` requires induction",
+  "Only `xs ++ [] = xs` holds by `rfl`; `[] ++ xs = xs` requires induction",
+  "Both hold by `rfl`",
+  "Neither holds by `rfl`"
+]
+predict_answer_index = 0
+reference_solution = """
+example {α : Type} (xs : List α) : [] ++ xs = xs := rfl
+"""
+explanation = "Because `List.append` inspects its first argument, `[] ++ xs` immediately ι-reduces to `xs`, while `xs ++ []` is stuck on the variable `xs`."
+
+[[drills]]
+id = "S4.1-b"
+node_id = "S4.1"
+title = "Substitution Without `rw`"
+mode = "term_forge"
+prompt = "Using `Eq.subst` (no tactics), transport `hp : P a` across `h : a = b` and `h2 : b = c` to prove `P c`."
+starter_code = """
+theorem subst_twice {α : Type} (P : α → Prop) {a b c : α}
+    (h1 : a = b) (h2 : b = c) (hp : P a) : P c :=
+  sorry
+"""
+verify_decl = "subst_twice"
+expected_type = "{α : Type} → (P : α → Prop) → {a b c : α} → a = b → b = c → P a → P c"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "`Eq.subst h1 hp` has type `P b`.",
+  "Apply `Eq.subst h2` to `Eq.subst h1 hp`."
+]
+reference_solution = """
+theorem subst_twice {α : Type} (P : α → Prop) {a b c : α}
+    (h1 : a = b) (h2 : b = c) (hp : P a) : P c :=
+  Eq.subst h2 (Eq.subst h1 hp)
+"""
+explanation = "Every `rw` tactic in Lean is just building nested `Eq.subst` / `Eq.mpr` calls like this."
+
+[[drills.variants]]
+label = "Renamed types (A, Pred, x, y, z)"
+replacements = [["α", "A"], ["P", "Pred"], ["a", "x"], ["b", "y"], ["c", "z"], ["subst_twice", "transport_chain"]]
+
+[[drills]]
+id = "S4.1-c"
+node_id = "S4.1"
+title = "Fix the Reversed Substitution"
+mode = "diagnose"
+prompt = "This proof tries `Eq.subst h hp`, but `h : b = a` points the wrong way! Fix it using `Eq.symm` (no tactics)."
+starter_code = """
+theorem subst_rev {α : Type} (P : α → Prop) {a b : α}
+    (h : b = a) (hp : P a) : P b :=
+  Eq.subst h hp
+"""
+verify_decl = "subst_rev"
+expected_type = "{α : Type} → (P : α → Prop) → {a b : α} → b = a → P a → P b"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "`Eq.subst` expects `a = b` to go from `P a` to `P b`, but `h` has type `b = a`.",
+  "Wrap `h` in `Eq.symm h` (or `h.symm`)."
+]
+reference_solution = """
+theorem subst_rev {α : Type} (P : α → Prop) {a b : α}
+    (h : b = a) (hp : P a) : P b :=
+  Eq.subst h.symm hp
+"""
+explanation = "Direction matters in `Eq.subst`: `h : x = y` rewrites `P x` into `P y`. Flipping with `h.symm` is what `rw [← h]` automates."
+
+# --- S4.2 Drills ---
+
+[[drills]]
+id = "S4.2-a"
+node_id = "S4.2"
+title = "Build `MyEq` & Derive `MyEq.symm`"
+mode = "build_core"
+prompt = "Define Martin-Löf identity `MyEq` inside `namespace Sandbox` and prove `MyEq.symm` using only pattern matching on `MyEq.refl`."
+starter_code = """
+namespace Sandbox
+
+inductive MyEq {α : Type} (a : α) : α → Prop where
+  | refl : MyEq a a
+
+theorem MyEq.symm {α : Type} {a b : α} (h : MyEq a b) : MyEq b a :=
+  sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.MyEq.symm"
+expected_type = "{α : Type} → {a b : α} → Sandbox.MyEq a b → Sandbox.MyEq b a"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Match on `h`: once `h` matches `MyEq.refl`, `b` unifies with `a`!",
+  "Skeleton: `match h with | MyEq.refl => MyEq.refl`"
+]
+reference_solution = """
+namespace Sandbox
+
+inductive MyEq {α : Type} (a : α) : α → Prop where
+  | refl : MyEq a a
+
+theorem MyEq.symm {α : Type} {a b : α} (h : MyEq a b) : MyEq b a :=
+  match h with
+  | MyEq.refl => MyEq.refl
+
+end Sandbox
+"""
+explanation = "Look at Term X-Ray: `match h with | MyEq.refl => MyEq.refl` compiles straight into `@Sandbox.MyEq.rec`!"
+
+[[drills]]
+id = "S4.2-b"
+node_id = "S4.2"
+title = "Derive `MyEq.trans` from `MyEq.refl`"
+mode = "build_core"
+prompt = "Prove transitivity `MyEq.trans` for your own `MyEq` without tactics."
+starter_code = """
+namespace Sandbox
+
+inductive MyEq {α : Type} (a : α) : α → Prop where
+  | refl : MyEq a a
+
+theorem MyEq.trans {α : Type} {a b c : α} (h1 : MyEq a b) (h2 : MyEq b c) : MyEq a c :=
+  sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.MyEq.trans"
+expected_type = "{α : Type} → {a b c : α} → Sandbox.MyEq a b → Sandbox.MyEq b c → Sandbox.MyEq a c"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Match on `h2` (or both `h1` and `h2`). When `h2` is `MyEq.refl`, `c` becomes `b`, so `h1 : MyEq a b` already has type `MyEq a c`!",
+  "Skeleton: `match h2 with | MyEq.refl => h1`"
+]
+reference_solution = """
+namespace Sandbox
+
+inductive MyEq {α : Type} (a : α) : α → Prop where
+  | refl : MyEq a a
+
+theorem MyEq.trans {α : Type} {a b c : α} (h1 : MyEq a b) (h2 : MyEq b c) : MyEq a c :=
+  match h2 with
+  | MyEq.refl => h1
+
+end Sandbox
+"""
+explanation = "You didn't even need to match `h1`—eliminating `h2 : MyEq b c` collapses `c` to `b` and `h1` finishes the proof."
+
+[[drills]]
+id = "S4.2-c"
+node_id = "S4.2"
+title = "Derive `MyEq.congrArg`"
+mode = "build_core"
+prompt = "Prove congruence `MyEq a b → MyEq (f a) (f b)` for any function `f : α → β`."
+starter_code = """
+namespace Sandbox
+
+inductive MyEq {α : Type} (a : α) : α → Prop where
+  | refl : MyEq a a
+
+theorem MyEq.congrArg {α β : Type} (f : α → β) {a b : α} (h : MyEq a b) :
+    MyEq (f a) (f b) :=
+  sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.MyEq.congrArg"
+expected_type = "{α β : Type} → (f : α → β) → {a b : α} → Sandbox.MyEq a b → Sandbox.MyEq (f a) (f b)"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Match `h` against `MyEq.refl`, which unifies `b` with `a` so the goal becomes `MyEq (f a) (f a)`.",
+  "Return `MyEq.refl`."
+]
+reference_solution = """
+namespace Sandbox
+
+inductive MyEq {α : Type} (a : α) : α → Prop where
+  | refl : MyEq a a
+
+theorem MyEq.congrArg {α β : Type} (f : α → β) {a b : α} (h : MyEq a b) :
+    MyEq (f a) (f b) :=
+  match h with
+  | MyEq.refl => MyEq.refl
+
+end Sandbox
+"""
+explanation = "Congruence of every function is a free theorem of Martin-Löf's single-constructor identity type."
+
+[[drills]]
+id = "S4.2-d"
+node_id = "S4.2"
+title = "Chain Standard `Eq` Combinators"
+mode = "term_forge"
+prompt = "Prove `f c = f a` from `h1 : a = b` and `h2 : b = c` using `Eq.trans`, `Eq.symm`, and `congrArg` (no tactics)."
+starter_code = """
+theorem eq_combo {α β : Type} (f : α → β) {a b c : α}
+    (h1 : a = b) (h2 : b = c) : f c = f a :=
+  sorry
+"""
+verify_decl = "eq_combo"
+expected_type = "{α β : Type} → (f : α → β) → {a b c : α} → a = b → b = c → f c = f a"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "First build `a = c` via `Eq.trans h1 h2`, flip it with `Eq.symm`, then apply `congrArg f`.",
+  "Skeleton: `congrArg f (Eq.symm (Eq.trans h1 h2))`"
+]
+reference_solution = """
+theorem eq_combo {α β : Type} (f : α → β) {a b c : α}
+    (h1 : a = b) (h2 : b = c) : f c = f a :=
+  congrArg f (Eq.symm (Eq.trans h1 h2))
+"""
+explanation = "Composing `congrArg`, `Eq.symm`, and `Eq.trans` lets you build clean, zero-overhead equality terms directly."
+
+# --- S4.3 Drills ---
+
+[[drills]]
+id = "S4.3-a"
+node_id = "S4.3"
+title = "Calculational Chain (`calc`)"
+mode = "term_forge"
+prompt = "Complete the 3-step `calc` block proving `f a = g c` without tactics."
+starter_code = """
+theorem calc_chain {α β : Type} (f g : α → β) {a b c : α}
+    (h1 : a = b) (h2 : f b = g b) (h3 : b = c) : f a = g c :=
+  sorry
+"""
+verify_decl = "calc_chain"
+expected_type = "{α β : Type} → (f g : α → β) → {a b c : α} → a = b → f b = g b → b = c → f a = g c"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Chain: `f a = f b` (via `congrArg f h1`), `_ = g b` (via `h2`), `_ = g c` (via `congrArg g h3`)."
+]
+reference_solution = """
+theorem calc_chain {α β : Type} (f g : α → β) {a b c : α}
+    (h1 : a = b) (h2 : f b = g b) (h3 : b = c) : f a = g c :=
+  calc
+    f a = f b := congrArg f h1
+    _   = g b := h2
+    _   = g c := congrArg g h3
+"""
+explanation = "`calc` works in raw term mode and desugars into nested `Eq.trans` calls (check Term X-Ray!)."
+
+[[drills]]
+id = "S4.3-b"
+node_id = "S4.3"
+title = "Dependent Transport of a Vector (`castVec`)"
+mode = "term_forge"
+prompt = "Implement `castVec` transporting `MyVec α n` to `MyVec α m` along `h : n = m`, and verify `castVec rfl v = v` holds by `rfl`."
+starter_code = """
+inductive MyVec (α : Type) : Nat → Type where
+  | nil  : MyVec α 0
+  | cons : {n : Nat} → α → MyVec α n → MyVec α (n + 1)
+
+def castVec {α : Type} {n m : Nat} (h : n = m) (v : MyVec α n) : MyVec α m :=
+  sorry
+
+theorem castVec_rfl {α : Type} {n : Nat} (v : MyVec α n) :
+    castVec rfl v = v :=
+  rfl
+"""
+verify_decl = "castVec_rfl"
+expected_type = "{α : Type} → {n : Nat} → (v : MyVec α n) → castVec rfl v = v"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Use `h ▸ v` or `match h with | rfl => v`.",
+  "When `h` is `rfl`, `Eq.rec` computes away definitionally so `castVec rfl v = v` is `rfl`!"
+]
+reference_solution = """
+inductive MyVec (α : Type) : Nat → Type where
+  | nil  : MyVec α 0
+  | cons : {n : Nat} → α → MyVec α n → MyVec α (n + 1)
+
+def castVec {α : Type} {n m : Nat} (h : n = m) (v : MyVec α n) : MyVec α m :=
+  match h with
+  | rfl => v
+
+theorem castVec_rfl {α : Type} {n : Nat} (v : MyVec α n) :
+    castVec rfl v = v :=
+  rfl
+"""
+explanation = "Because `Eq` is a subsingleton (`Prop` with 1 constructor and no data fields), `Eq.rec` can eliminate into `Type` (`MyVec α m`), and it reduces cleanly on `rfl`."
+
+[[drills]]
+id = "S4.3-c"
+node_id = "S4.3"
+title = "Stage 4 Capstone: Fix the Dependent Index Mismatch"
+mode = "diagnose"
+capstone = true
+prompt = "This `append` tries to return `MyVec α (n + m)` by recursing on the first vector, which gets stuck because `0 + m` is NOT definitionally `m`! Fix `append` by returning `MyVec α (m + n)` (so `m + 0` and `m + (k + 1)` reduce definitionally!)."
+starter_code = """
+inductive MyVec (α : Type) : Nat → Type where
+  | nil  : MyVec α 0
+  | cons : {n : Nat} → α → MyVec α n → MyVec α (n + 1)
+
+def MyVec.append {α : Type} {n m : Nat} : MyVec α n → MyVec α m → MyVec α (n + m)
+  | MyVec.nil, ys => ys
+  | MyVec.cons x xs, ys => MyVec.cons x (MyVec.append xs ys)
+"""
+verify_decl = "MyVec.append"
+expected_type = "{α : Type} → {n m : Nat} → MyVec α n → MyVec α m → MyVec α (m + n)"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "`Nat.add` recurses on its SECOND argument: `m + 0` reduces to `m`, and `m + (k + 1)` reduces to `(m + k) + 1`!",
+  "Change the return type from `MyVec α (n + m)` to `MyVec α (m + n)` — the body compiles with ZERO casts!"
+]
+reference_solution = """
+inductive MyVec (α : Type) : Nat → Type where
+  | nil  : MyVec α 0
+  | cons : {n : Nat} → α → MyVec α n → MyVec α (n + 1)
+
+def MyVec.append {α : Type} {n m : Nat} : MyVec α n → MyVec α m → MyVec α (m + n)
+  | MyVec.nil, ys => ys
+  | MyVec.cons x xs, ys => MyVec.cons x (MyVec.append xs ys)
+"""
+explanation = "Aligning the index expression (`m + n`) with the recursion order of `Nat.add` eliminates every single equality transport—classic dependent-type design!"
+
+# --- S4.4 Drills ---
+
+[[drills]]
+id = "S4.4-a"
+node_id = "S4.4"
+title = "Function Extensionality (`funext`)"
+mode = "term_forge"
+prompt = "Prove `(fun x : Nat => 0 + x) = (fun x => x)` using `funext` and `Nat.zero_add` (allowed axioms: `propext`, `Quot.sound`)."
+starter_code = """
+theorem fun_zero_add : (fun x : Nat => 0 + x) = (fun x : Nat => x) :=
+  sorry
+"""
+verify_decl = "fun_zero_add"
+expected_type = "(fun x : Nat => 0 + x) = (fun x : Nat => x)"
+forbid_tactics = true
+allowed_axioms = ["propext", "Quot.sound"]
+hints = [
+  "`funext` takes a proof of `∀ x, f x = g x`.",
+  "Write `funext (fun x => Nat.zero_add x)` and inspect `#print axioms` in Term X-Ray!"
+]
+reference_solution = """
+theorem fun_zero_add : (fun x : Nat => 0 + x) = (fun x : Nat => x) :=
+  funext (fun x => Nat.zero_add x)
+"""
+explanation = "Check Term X-Ray's axioms: `funext` isn't even a primitive axiom in Lean—Lean proves `funext` from `Quot.sound`!"
+
+[[drills]]
+id = "S4.4-b"
+node_id = "S4.4"
+title = "Propositional Extensionality (`propext`)"
+mode = "term_forge"
+prompt = "Prove `(P ∧ Q) = (Q ∧ P)` as an equality in `Prop` using `propext` (allowed axiom: `propext`)."
+starter_code = """
+theorem and_eq_comm (P Q : Prop) : (P ∧ Q) = (Q ∧ P) :=
+  sorry
+"""
+verify_decl = "and_eq_comm"
+expected_type = "(P Q : Prop) → (P ∧ Q) = (Q ∧ P)"
+forbid_tactics = true
+allowed_axioms = ["propext"]
+hints = [
+  "`propext : (a ↔ b) → a = b`.",
+  "Pass `⟨fun h => ⟨h.2, h.1⟩, fun h => ⟨h.2, h.1⟩⟩` to `propext`."
+]
+reference_solution = """
+theorem and_eq_comm (P Q : Prop) : (P ∧ Q) = (Q ∧ P) :=
+  propext ⟨fun h => ⟨h.2, h.1⟩, fun h => ⟨h.2, h.1⟩⟩
+"""
+explanation = "`propext` collapses logically equivalent propositions (`↔`) into equal propositions (`=`), allowing rewriting inside any `Prop`-indexed predicate."
+
+[[drills]]
+id = "S4.4-c"
+node_id = "S4.4"
+title = "Axiom Audit: `rfl` vs `funext`"
+mode = "predict"
+prompt = "Compare these two function equalities in Lean 4:"
+starter_code = """
+theorem t1 : (fun x : Nat => x + 0) = (fun x => x) := rfl
+theorem t2 : (fun x : Nat => 0 + x) = (fun x => x) := funext Nat.zero_add
+#print axioms t1
+#print axioms t2
+"""
+predict_question = "Which axioms do `t1` and `t2` depend on?"
+predict_choices = [
+  "`t1` uses zero axioms; `t2` depends on `Quot.sound` (via `funext`)",
+  "Both `t1` and `t2` depend on `Quot.sound`",
+  "`t1` depends on `propext`; `t2` uses zero axioms",
+  "Both depend on `Classical.choice`"
+]
+predict_answer_index = 0
+reference_solution = """
+theorem t1 : (fun x : Nat => x + 0) = (fun x => x) := rfl
+theorem t2 : (fun x : Nat => 0 + x) = (fun x => x) := funext Nat.zero_add
+#print axioms t1
+#print axioms t2
+"""
+explanation = "Because `x + 0` reduces definitionally to `x` under the binder, `t1` is pure `rfl` (zero axioms!). `0 + x` does not reduce definitionally, so `t2` needs `funext` (`Quot.sound`)."

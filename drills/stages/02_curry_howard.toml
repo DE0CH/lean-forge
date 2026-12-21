@@ -1,0 +1,510 @@
+[stage]
+id = "S2"
+number = 2
+title = "Curry-Howard Propositional Logic"
+summary = "Propositions as types, raw proof terms for conjunction/disjunction/negation, and building connectives from scratch."
+
+[[nodes]]
+id = "S2.1"
+title = "Prop & Implication as Functions"
+prereqs = ["S1.1"]
+primer = """
+Under Curry-Howard, a proposition `P : Prop` is a type, and a proof `h : P` is a term of that type.
+Implication `P → Q` is literally the function type from proofs of `P` to proofs of `Q`.
+Proving `P → Q` means writing `fun hp => ...` producing a proof of `Q`.
+Applying `f : P → Q` to `hp : P` (`f hp`) is modus ponens.
+"""
+example_code = """
+theorem modus_ponens (P Q : Prop) (hp : P) (f : P → Q) : Q := f hp
+#drill_xray modus_ponens
+"""
+
+[[nodes]]
+id = "S2.2"
+title = "Conjunction & Disjunction Terms"
+prereqs = ["S2.1"]
+primer = """
+Conjunction `P ∧ Q` is a pair of proofs: build with `And.intro hp hq` (or `⟨hp, hq⟩`), project with `h.1` / `h.2` (`h.left` / `h.right`).
+Disjunction `P ∨ Q` is a tagged sum: build with `Or.inl hp` or `Or.inr hq`.
+Eliminate `h : P ∨ Q` with `Or.elim h (fun hp => ...) (fun hq => ...)` or `match h with | Or.inl hp => ... | Or.inr hq => ...`.
+"""
+example_code = """
+theorem and_swap (P Q : Prop) (h : P ∧ Q) : Q ∧ P := And.intro h.2 h.1
+#drill_xray and_swap
+"""
+
+[[nodes]]
+id = "S2.3"
+title = "Negation, False & Iff"
+prereqs = ["S2.2"]
+primer = """
+`¬P` is defined as `P → False` — a function turning any hypothetical proof of `P` into a contradiction.
+`False` is an inductive type with ZERO constructors; `False.elim hf` proves any proposition from `hf : False`.
+`P ↔ Q` (`Iff`) is a pair of implications: `Iff.intro mp mpr` (or `⟨mp, mpr⟩`), with `.mp` and `.mpr`.
+"""
+example_code = """
+theorem dni (P : Prop) (hp : P) : ¬¬P := fun hnp => hnp hp
+#drill_xray dni
+"""
+
+[[nodes]]
+id = "S2.4"
+title = "Build-the-Core: Propositional Connectives"
+prereqs = ["S2.3"]
+primer = """
+Lean's kernel does NOT hardcode `And`, `Or`, or `False`!
+They are ordinary `inductive` types living in `Prop`:
+- `MyAnd` has 1 constructor taking `P` and `Q`
+- `MyOr` has 2 constructors (`inl`, `inr`)
+- `MyFalse` has 0 constructors (so `match h with` has zero cases!).
+"""
+example_code = """
+inductive MyTrue : Prop where
+  | intro : MyTrue
+#check MyTrue.intro
+"""
+
+# --- S2.1 Drills ---
+
+[[drills]]
+id = "S2.1-a"
+node_id = "S2.1"
+title = "The S Combinator (Implication Distribution)"
+mode = "term_forge"
+prompt = "Prove `(P → Q → R) → (P → Q) → P → R` using a single raw `fun` proof term."
+starter_code = """
+theorem s_comb (P Q R : Prop) : (P → Q → R) → (P → Q) → P → R :=
+  sorry
+"""
+verify_decl = "s_comb"
+expected_type = "(P Q R : Prop) → (P → Q → R) → (P → Q) → P → R"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Bind three arguments: `fun f g hp => ...`.",
+  "`f` needs a `P` and a `Q`; you have `hp : P`, and `g hp : Q`."
+]
+reference_solution = """
+theorem s_comb (P Q R : Prop) : (P → Q → R) → (P → Q) → P → R :=
+  fun f g hp => f hp (g hp)
+"""
+explanation = "The famous S combinator of lambda calculus IS the Hilbert axiom `(P → Q → R) → (P → Q) → P → R`."
+
+[[drills.variants]]
+label = "Renamed propositions (A, B, C)"
+replacements = [["P", "A"], ["Q", "B"], ["R", "C"], ["s_comb", "imp_dist"]]
+
+[[drills]]
+id = "S2.1-b"
+node_id = "S2.1"
+title = "Syllogism (Implication Transitivity)"
+mode = "term_forge"
+prompt = "Prove `(P → Q) → (Q → R) → (P → R)` as a raw proof term."
+starter_code = """
+theorem imp_trans (P Q R : Prop) : (P → Q) → (Q → R) → (P → R) :=
+  sorry
+"""
+verify_decl = "imp_trans"
+expected_type = "(P Q R : Prop) → (P → Q) → (Q → R) → P → R"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Notice this is literally function composition (`comp` from Stage 1) in `Prop`!",
+  "Skeleton: `fun hpq hqr hp => hqr (?_ ?_)`"
+]
+reference_solution = """
+theorem imp_trans (P Q R : Prop) : (P → Q) → (Q → R) → (P → R) :=
+  fun hpq hqr hp => hqr (hpq hp)
+"""
+explanation = "Transitivity of implication and function composition are the exact same lambda term."
+
+[[drills.variants]]
+label = "Renamed propositions (X, Y, Z)"
+replacements = [["P", "X"], ["Q", "Y"], ["R", "Z"], ["imp_trans", "syllogism"]]
+
+[[drills]]
+id = "S2.1-c"
+node_id = "S2.1"
+title = "Read the Proof Term"
+mode = "predict"
+prompt = "Look at the raw lambda term below. What proposition does it prove?"
+starter_code = """
+variable (P Q : Prop)
+#check (fun (hp : P) (_ : Q) => hp)
+"""
+predict_question = "What is the type (proposition) of `fun (hp : P) (_ : Q) => hp`?"
+predict_choices = [
+  "P → Q → P",
+  "P → Q → Q",
+  "Q → P → P",
+  "P ∧ Q → P"
+]
+predict_answer_index = 0
+reference_solution = """
+theorem k_comb (P Q : Prop) : P → Q → P := fun (hp : P) (_ : Q) => hp
+#check @k_comb
+"""
+explanation = "It takes `hp : P`, ignores `_ : Q`, and returns `hp : P`—proving `P → Q → P` (the K combinator / weakening)."
+
+# --- S2.2 Drills ---
+
+[[drills]]
+id = "S2.2-a"
+node_id = "S2.2"
+title = "Conjunction Commutativity"
+mode = "term_forge"
+prompt = "Prove `P ∧ Q → Q ∧ P` in raw term mode without tactics."
+starter_code = """
+theorem and_comm_term (P Q : Prop) : P ∧ Q → Q ∧ P :=
+  sorry
+"""
+verify_decl = "and_comm_term"
+expected_type = "(P Q : Prop) → P ∧ Q → Q ∧ P"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Take `h : P ∧ Q`. Its components are `h.1 : P` and `h.2 : Q`.",
+  "Construct the swapped conjunction with `And.intro h.2 h.1` (or `⟨h.2, h.1⟩`)."
+]
+reference_solution = """
+theorem and_comm_term (P Q : Prop) : P ∧ Q → Q ∧ P :=
+  fun h => And.intro h.2 h.1
+"""
+explanation = "`And.intro h.2 h.1` and `⟨h.2, h.1⟩` elaborate to the exact same kernel term."
+
+[[drills.variants]]
+label = "Renamed propositions (A, B)"
+replacements = [["P", "A"], ["Q", "B"], ["and_comm_term", "and_flip"]]
+
+[[drills]]
+id = "S2.2-b"
+node_id = "S2.2"
+title = "Disjunction Commutativity"
+mode = "term_forge"
+prompt = "Prove `P ∨ Q → Q ∨ P` using `Or.elim` or `match` (no tactics)."
+starter_code = """
+theorem or_comm_term (P Q : Prop) : P ∨ Q → Q ∨ P :=
+  sorry
+"""
+verify_decl = "or_comm_term"
+expected_type = "(P Q : Prop) → P ∨ Q → Q ∨ P"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Case split on `h : P ∨ Q`: if `Or.inl hp`, return `Or.inr hp`; if `Or.inr hq`, return `Or.inl hq`.",
+  "Skeleton: `fun h => Or.elim h (fun hp => Or.inr hp) (fun hq => Or.inl hq)`"
+]
+reference_solution = """
+theorem or_comm_term (P Q : Prop) : P ∨ Q → Q ∨ P :=
+  fun h => Or.elim h (fun hp => Or.inr hp) (fun hq => Or.inl hq)
+"""
+explanation = "`Or.elim` takes the disjunction and two handler functions—one for each constructor branch."
+
+[[drills.variants]]
+label = "Renamed propositions (A, B)"
+replacements = [["P", "A"], ["Q", "B"], ["or_comm_term", "or_flip"]]
+
+[[drills]]
+id = "S2.2-c"
+node_id = "S2.2"
+title = "Distributivity of ∧ over ∨"
+mode = "term_forge"
+prompt = "Prove `P ∧ (Q ∨ R) → (P ∧ Q) ∨ (P ∧ R)` purely in term mode."
+starter_code = """
+theorem and_or_distrib (P Q R : Prop) : P ∧ (Q ∨ R) → (P ∧ Q) ∨ (P ∧ R) :=
+  sorry
+"""
+verify_decl = "and_or_distrib"
+expected_type = "(P Q R : Prop) → P ∧ (Q ∨ R) → (P ∧ Q) ∨ (P ∧ R)"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Destructure `h : P ∧ (Q ∨ R)` with `fun ⟨hp, hqr⟩ => ...`.",
+  "Eliminate `hqr : Q ∨ R` and build `Or.inl ⟨hp, hq⟩` or `Or.inr ⟨hp, hr⟩`."
+]
+reference_solution = """
+theorem and_or_distrib (P Q R : Prop) : P ∧ (Q ∨ R) → (P ∧ Q) ∨ (P ∧ R) :=
+  fun ⟨hp, hqr⟩ => Or.elim hqr (fun hq => Or.inl ⟨hp, hq⟩) (fun hr => Or.inr ⟨hp, hr⟩)
+"""
+explanation = "Pattern-matching `fun ⟨hp, hqr⟩ => ...` works in term mode on any single-constructor structure like `And`."
+
+[[drills]]
+id = "S2.2-d"
+node_id = "S2.2"
+title = "Fix the Swapped Branch Type"
+mode = "diagnose"
+prompt = "This `Or.elim` proof fails because one branch produces the wrong side of the disjunction. Fix it without tactics."
+starter_code = """
+theorem or_assoc_left (P Q R : Prop) : (P ∨ Q) ∨ R → P ∨ (Q ∨ R) :=
+  fun h =>
+    Or.elim h
+      (fun hpq => Or.elim hpq
+        (fun hp => Or.inl hp)
+        (fun hq => Or.inl hq))
+      (fun hr => Or.inr (Or.inr hr))
+"""
+verify_decl = "or_assoc_left"
+expected_type = "(P Q R : Prop) → (P ∨ Q) ∨ R → P ∨ (Q ∨ R)"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Look closely at the `hq : Q` branch: it returns `Or.inl hq`, which expects `P`, not `Q`!",
+  "To inject `hq : Q` into `P ∨ (Q ∨ R)`, wrap it as `Or.inr (Or.inl hq)`."
+]
+reference_solution = """
+theorem or_assoc_left (P Q R : Prop) : (P ∨ Q) ∨ R → P ∨ (Q ∨ R) :=
+  fun h =>
+    Or.elim h
+      (fun hpq => Or.elim hpq
+        (fun hp => Or.inl hp)
+        (fun hq => Or.inr (Or.inl hq)))
+      (fun hr => Or.inr (Or.inr hr))
+"""
+explanation = "Every branch of `Or.elim` must produce the exact same target type `P ∨ (Q ∨ R)`. Reading the expected vs. actual type in Lean's error immediately pinpoints the misplaced constructor."
+
+# --- S2.3 Drills ---
+
+[[drills]]
+id = "S2.3-a"
+node_id = "S2.3"
+title = "Contrapositive & Ex Falso"
+mode = "term_forge"
+prompt = "Prove `(P → Q) → (¬Q → ¬P)` using raw terms (remember `¬P` is `P → False`)."
+starter_code = """
+theorem contrapositive (P Q : Prop) : (P → Q) → (¬Q → ¬P) :=
+  sorry
+"""
+verify_decl = "contrapositive"
+expected_type = "(P Q : Prop) → (P → Q) → ¬Q → ¬P"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Unfold `¬P` mentally: the goal is `(P → Q) → (Q → False) → (P → False)`.",
+  "Skeleton: `fun hpq hnq hp => hnq (?_ ?_)`"
+]
+reference_solution = """
+theorem contrapositive (P Q : Prop) : (P → Q) → (¬Q → ¬P) :=
+  fun hpq hnq hp => hnq (hpq hp)
+"""
+explanation = "Contrapositive is just function composition (`imp_trans`) with `R := False`!"
+
+[[drills.variants]]
+label = "Renamed propositions (A, B)"
+replacements = [["P", "A"], ["Q", "B"], ["contrapositive", "contra"]]
+
+[[drills]]
+id = "S2.3-b"
+node_id = "S2.3"
+title = "Constructive De Morgan (`Iff`)"
+mode = "term_forge"
+prompt = "Prove `¬(P ∨ Q) ↔ (¬P ∧ ¬Q)` completely constructively in term mode."
+starter_code = """
+theorem not_or_iff (P Q : Prop) : ¬(P ∨ Q) ↔ (¬P ∧ ¬Q) :=
+  sorry
+"""
+verify_decl = "not_or_iff"
+expected_type = "(P Q : Prop) → (¬(P ∨ Q) ↔ ¬P ∧ ¬Q)"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Use `Iff.intro` (or `⟨mp, mpr⟩`).",
+  "Forward: given `h : P ∨ Q → False`, return `⟨fun hp => h (Or.inl hp), fun hq => h (Or.inr hq)⟩`.",
+  "Backward: given `⟨hnp, hnq⟩` and `hpq : P ∨ Q`, use `Or.elim hpq hnp hnq`."
+]
+reference_solution = """
+theorem not_or_iff (P Q : Prop) : ¬(P ∨ Q) ↔ (¬P ∧ ¬Q) :=
+  ⟨fun h => ⟨fun hp => h (Or.inl hp), fun hq => h (Or.inr hq)⟩,
+   fun ⟨hnp, hnq⟩ hpq => Or.elim hpq hnp hnq⟩
+"""
+explanation = "Notice how `Or.elim hpq hnp hnq` directly feeds `hnp : P → False` and `hnq : Q → False` to eliminate `P ∨ Q` into `False`."
+
+[[drills]]
+id = "S2.3-c"
+node_id = "S2.3"
+title = "Constructive Double-Negated Excluded Middle"
+mode = "term_forge"
+prompt = "You cannot prove `P ∨ ¬P` constructively, yet `¬¬(P ∨ ¬P)` IS constructively provable with ZERO axioms! Construct the proof term."
+starter_code = """
+theorem my_not_not_em (P : Prop) : ¬¬(P ∨ ¬P) :=
+  sorry
+"""
+verify_decl = "my_not_not_em"
+expected_type = "(P : Prop) → ¬¬(P ∨ ¬P)"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Assume `h : (P ∨ (P → False)) → False`. You need to produce `False`.",
+  "Try applying `h` to `Or.inr (fun hp => ...)` — inside that `fun hp => ...`, you NOW have `hp : P`, so you can call `h (Or.inl hp)`!"
+]
+reference_solution = """
+theorem my_not_not_em (P : Prop) : ¬¬(P ∨ ¬P) :=
+  fun h => h (Or.inr (fun hp => h (Or.inl hp)))
+"""
+explanation = "A classic intuitionistic gem! By calling the continuation `h` twice (once assuming `¬P`, and if called with `hp : P`, escaping via `Or.inl hp`), we prove `¬¬(P ∨ ¬P)` with zero axioms."
+
+# --- S2.4 Drills ---
+
+[[drills]]
+id = "S2.4-a"
+node_id = "S2.4"
+title = "Build `MyAnd` from Scratch"
+mode = "build_core"
+prompt = "Inside `namespace Sandbox`, define `inductive MyAnd (P Q : Prop) : Prop` with constructor `intro`, then prove `MyAnd.comm`."
+starter_code = """
+namespace Sandbox
+
+inductive MyAnd (P Q : Prop) : Prop where
+  | intro : P → Q → MyAnd P Q
+
+theorem MyAnd.comm {P Q : Prop} (h : MyAnd P Q) : MyAnd Q P :=
+  sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.MyAnd.comm"
+expected_type = "{P Q : Prop} → Sandbox.MyAnd P Q → Sandbox.MyAnd Q P"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Pattern match on `h`: `match h with | MyAnd.intro hp hq => ...`.",
+  "Return `MyAnd.intro hq hp`."
+]
+reference_solution = """
+namespace Sandbox
+
+inductive MyAnd (P Q : Prop) : Prop where
+  | intro : P → Q → MyAnd P Q
+
+theorem MyAnd.comm {P Q : Prop} (h : MyAnd P Q) : MyAnd Q P :=
+  match h with
+  | MyAnd.intro hp hq => MyAnd.intro hq hp
+
+end Sandbox
+"""
+explanation = "`MyAnd` is just a 1-constructor inductive type in `Prop`—there is nothing magic about Lean's built-in `∧`."
+
+[[drills]]
+id = "S2.4-b"
+node_id = "S2.4"
+title = "Build `MyOr` from Scratch"
+mode = "build_core"
+prompt = "Define `inductive MyOr (P Q : Prop) : Prop` with `inl` and `inr`, then prove `MyOr.comm`."
+starter_code = """
+namespace Sandbox
+
+inductive MyOr (P Q : Prop) : Prop where
+  | inl : P → MyOr P Q
+  | inr : Q → MyOr P Q
+
+theorem MyOr.comm {P Q : Prop} (h : MyOr P Q) : MyOr Q P :=
+  sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.MyOr.comm"
+expected_type = "{P Q : Prop} → Sandbox.MyOr P Q → Sandbox.MyOr Q P"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Match on `h` with two branches: `MyOr.inl hp => MyOr.inr hp` and `MyOr.inr hq => MyOr.inl hq`."
+]
+reference_solution = """
+namespace Sandbox
+
+inductive MyOr (P Q : Prop) : Prop where
+  | inl : P → MyOr P Q
+  | inr : Q → MyOr P Q
+
+theorem MyOr.comm {P Q : Prop} (h : MyOr P Q) : MyOr Q P :=
+  match h with
+  | MyOr.inl hp => MyOr.inr hp
+  | MyOr.inr hq => MyOr.inl hq
+
+end Sandbox
+"""
+explanation = "Check Term X-Ray: `match` on `MyOr` elaborates directly into `@Sandbox.MyOr.rec`."
+
+[[drills]]
+id = "S2.4-c"
+node_id = "S2.4"
+title = "Build `MyFalse` (Zero Constructors)"
+mode = "build_core"
+prompt = "Define `inductive MyFalse : Prop` with zero constructors, and prove `MyFalse.elim : MyFalse → P` (works for any `P : Prop`)."
+starter_code = """
+namespace Sandbox
+
+inductive MyFalse : Prop where
+
+theorem MyFalse.elim {P : Prop} (h : MyFalse) : P :=
+  sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.MyFalse.elim"
+expected_type = "{P : Prop} → Sandbox.MyFalse → P"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Use `nomatch h` or `MyFalse.rec h`.",
+  "Because `MyFalse` has 0 constructors, there are 0 cases to handle!"
+]
+reference_solution = """
+namespace Sandbox
+
+inductive MyFalse : Prop where
+
+theorem MyFalse.elim {P : Prop} (h : MyFalse) : P :=
+  nomatch h
+
+end Sandbox
+"""
+explanation = "Ex falso quodlibet isn't an axiom—it's simply pattern matching on an inductive type that has zero constructors!"
+
+[[drills]]
+id = "S2.4-d"
+node_id = "S2.4"
+title = "Stage 2 Capstone: De Morgan on Your Own Connectives"
+mode = "build_core"
+capstone = true
+prompt = "Using ONLY your own `MyAnd`, `MyOr`, and `MyFalse` inside `namespace Sandbox`, prove `(MyOr P Q → MyFalse) → MyAnd (P → MyFalse) (Q → MyFalse)`."
+starter_code = """
+namespace Sandbox
+
+inductive MyFalse : Prop where
+inductive MyAnd (P Q : Prop) : Prop where
+  | intro : P → Q → MyAnd P Q
+inductive MyOr (P Q : Prop) : Prop where
+  | inl : P → MyOr P Q
+  | inr : Q → MyOr P Q
+
+theorem my_de_morgan {P Q : Prop} :
+    (MyOr P Q → MyFalse) → MyAnd (P → MyFalse) (Q → MyFalse) :=
+  sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.my_de_morgan"
+expected_type = "{P Q : Prop} → (Sandbox.MyOr P Q → Sandbox.MyFalse) → Sandbox.MyAnd (P → Sandbox.MyFalse) (Q → Sandbox.MyFalse)"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Take `h : MyOr P Q → MyFalse` and build `MyAnd.intro (...) (...)`.",
+  "First component: `fun hp => h (MyOr.inl hp)`; second: `fun hq => h (MyOr.inr hq)`."
+]
+reference_solution = """
+namespace Sandbox
+
+inductive MyFalse : Prop where
+inductive MyAnd (P Q : Prop) : Prop where
+  | intro : P → Q → MyAnd P Q
+inductive MyOr (P Q : Prop) : Prop where
+  | inl : P → MyOr P Q
+  | inr : Q → MyOr P Q
+
+theorem my_de_morgan {P Q : Prop} :
+    (MyOr P Q → MyFalse) → MyAnd (P → MyFalse) (Q → MyFalse) :=
+  fun h => MyAnd.intro (fun hp => h (MyOr.inl hp)) (fun hq => h (MyOr.inr hq))
+
+end Sandbox
+"""
+explanation = "You just rebuilt propositional logic from pure inductive types and functions, with zero kernel axioms."

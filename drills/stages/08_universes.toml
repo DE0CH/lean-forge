@@ -1,0 +1,449 @@
+[stage]
+id = "S8"
+number = 8
+title = "Universes, Prop vs. Type & Foundations"
+summary = "Sort u universe hierarchy, definitional proof irrelevance, subsingleton elimination, Decidable, Quot, and termination."
+
+[[nodes]]
+id = "S8.1"
+title = "Universe Hierarchy & `Sort u`"
+prereqs = ["S3.1"]
+primer = """
+Every type has a type, stratified in an infinite hierarchy to avoid Russell/Girard's paradox:
+`Prop = Sort 0 : Type 0 = Sort 1 : Type 1 = Sort 2 : ...`
+`universe u` makes definitions polymorphic across all levels (`Sort u` covers BOTH `Prop` and `Type`, while `Type u` covers `Sort (u + 1)`).
+Function types live in `Sort (imax u v)` — notably, ANY function returning a `Prop` (`v = 0`) stays in `Prop` (impredicativity!).
+"""
+example_code = """
+#check Prop
+#check Type 0
+#check Type 1
+#check (∀ (α : Type), α → Prop)
+"""
+
+[[nodes]]
+id = "S8.2"
+title = "Proof Irrelevance & Subsingleton Elimination"
+prereqs = ["S5.4", "S8.1"]
+primer = """
+In Lean's kernel, any two proofs `h₁ h₂ : P` of `P : Prop` are **definitionally equal** (`rfl`).
+Because proofs are erased/indistinguishable, Lean forbids eliminating `Or` or `Exists` into `Type` (extracting a witness `Nat` from `∃ n, P n` would let you distinguish two equal proofs!).
+ONLY subsingleton `Prop`s (`False`, `True`, `Eq`, `Acc`) may eliminate into `Sort u`.
+"""
+example_code = """
+theorem proof_irrel_demo (P : Prop) (h₁ h₂ : P) : h₁ = h₂ := rfl
+#drill_xray proof_irrel_demo
+"""
+
+[[nodes]]
+id = "S8.3"
+title = "`Decidable` & the `Prop`–`Bool` Bridge"
+prereqs = ["S8.2", "S7.3"]
+primer = """
+You cannot branch computationally on a bare `p : Prop`.
+`Decidable p` lives in `Type`: it holds either `isTrue (h : p)` or `isFalse (h : ¬p)`.
+With `[Decidable p]`, `if h : p then ... else ...` (`dite`) branches at runtime AND hands you the proof `h : p` (or `h : ¬p`) inside each branch—and `decide` proves concrete goals automatically!
+"""
+example_code = """
+example : 17 + 25 = 42 := by decide
+example : ¬(3 = 4) := by decide
+"""
+
+[[nodes]]
+id = "S8.4"
+title = "Quotients & Well-Founded Recursion"
+prereqs = ["S5.3", "S4.4"]
+primer = """
+Every function in Lean MUST terminate—otherwise `def loop : False := loop` would inhabit `False` and destroy soundness!
+Non-structural recursion uses `termination_by` + `WellFounded` (`Acc.rec` — which works in `Type` thanks to subsingleton elimination!).
+`Quot r` builds quotient types from a relation `r`, with `Quot.mk` and `Quot.lift` requiring invariance under `r`.
+"""
+example_code = """
+def myGcd (a b : Nat) : Nat :=
+  if h : b = 0 then a else myGcd b (a % b)
+termination_by b
+decreasing_by exact Nat.mod_lt a (Nat.pos_of_ne_zero h)
+#reduce myGcd 48 18
+"""
+
+# --- S8.1 Drills ---
+
+[[drills]]
+id = "S8.1-a"
+node_id = "S8.1"
+title = "Universe Arithmetic (`Prop` Impredicativity)"
+mode = "predict"
+prompt = "Inspect the universes of these types in Lean 4:"
+starter_code = """
+#check (Nat → Prop)
+#check (∀ P : Prop, P → P)
+#check (Type 0 → Type 0)
+"""
+predict_question = "What is the type (universe) of `∀ P : Prop, P → P`?"
+predict_choices = [
+  "`Prop` (`Sort 0`), because `Prop` is impredicative (`imax 1 0 = 0`)",
+  "`Type 0` (`Sort 1`), because it quantifies over `Prop : Type 0`",
+  "`Type 1` (`Sort 2`)",
+  "Type error — quantifying over `Prop` violates universes"
+]
+predict_answer_index = 0
+reference_solution = """
+example : Prop := ∀ P : Prop, P → P
+#check (∀ P : Prop, P → P)
+"""
+explanation = "In Lean's `imax` rule, `imax u 0 = 0` for ALL `u`. Quantifying over `Prop` (or even `Type 5`!) while returning a `Prop` lands back in `Prop`—this is impredicativity of `Prop`."
+
+[[drills]]
+id = "S8.1-b"
+node_id = "S8.1"
+title = "Universe-Polymorphic Identity (`Sort u`)"
+mode = "term_forge"
+prompt = "Write a universe-polymorphic `polyId` over `Sort u` so the exact same definition works on values (`42 : Nat`), types (`Nat : Type`), AND proofs (`rfl : 1 = 1`)!"
+starter_code = """
+universe u
+
+def polyId {α : Sort u} (x : α) : α :=
+  sorry
+"""
+verify_decl = "polyId"
+expected_type = "{α : Sort u} → α → α"
+verify_footer = """
+example : polyId 42 = 42 := rfl
+example : polyId Nat = Nat := rfl
+example (P : Prop) (h : P) : polyId h = h := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Simply return `x`! Notice `Sort u` covers `u = 0` (`Prop`), `u = 1` (`Type 0`), `u = 2` (`Type 1`), ..."
+]
+reference_solution = """
+universe u
+
+def polyId {α : Sort u} (x : α) : α :=
+  x
+"""
+explanation = "Using `Sort u` instead of `Type` unifies value-level, type-level, and proof-level polymorphism under one definition."
+
+[[drills]]
+id = "S8.1-c"
+node_id = "S8.1"
+title = "Fix the Universe Bump Error"
+mode = "diagnose"
+prompt = "`wrap` fails on `Type 0` because `Box` is restricted to `Type 0`, whereas `Type 0 : Type 1`! Make `Box` and `wrap` universe-polymorphic (`Type u`)."
+starter_code = """
+structure Box (α : Type) where
+  val : α
+
+def wrap {α : Type} (x : α) : Box α := ⟨x⟩
+
+def boxedNatType : Box Type := wrap Nat
+"""
+verify_decl = "boxedNatType"
+expected_type = "Box Type"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Add `universe u` (or use `Type u`) on both `Box` and `wrap` so `α : Type u` accepts `Type 0 : Type 1`."
+]
+reference_solution = """
+universe u
+
+structure Box (α : Type u) where
+  val : α
+
+def wrap {α : Type u} (x : α) : Box α := ⟨x⟩
+
+def boxedNatType : Box Type := wrap Nat
+"""
+explanation = "When a container takes `α : Type` (which means `Type 0`), it cannot hold `Type 0` itself because `Type 0` lives in `Type 1`. Universe polymorphism (`Type u`) solves this cleanly."
+
+# --- S8.2 Drills ---
+
+[[drills]]
+id = "S8.2-a"
+node_id = "S8.2"
+title = "Definitional Proof Irrelevance (`rfl`)"
+mode = "term_forge"
+prompt = "Prove that ANY two proofs `h₁ h₂` of ANY proposition `P : Prop` are equal by `rfl`!"
+starter_code = """
+theorem all_proofs_equal (P : Prop) (h₁ h₂ : P) : h₁ = h₂ :=
+  sorry
+"""
+verify_decl = "all_proofs_equal"
+expected_type = "(P : Prop) → (h₁ h₂ : P) → h₁ = h₂"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Proof irrelevance is built directly into Lean's kernel definitional equality.",
+  "The entire proof term is `rfl`!"
+]
+reference_solution = """
+theorem all_proofs_equal (P : Prop) (h₁ h₂ : P) : h₁ = h₂ :=
+  rfl
+"""
+explanation = "Unlike Rocq/Coq (where proof irrelevance is an optional axiom), Lean makes proof irrelevance *definitional* in the kernel."
+
+[[drills]]
+id = "S8.2-b"
+node_id = "S8.2"
+title = "Fix Forbidden Large Elimination (`Exists` → `Type`)"
+mode = "diagnose"
+prompt = "Lean rejects `extract` because you CANNOT extract a computational `Nat` from a `Prop`-level `∃ n : Nat, n > 0`! Fix `extract` by switching the input from `∃` (`Prop`) to a computational `Subtype` `{ n : Nat // n > 0 }` (or `Σ n : Nat, PLift (n > 0)`)."
+starter_code = """
+def extract (h : ∃ n : Nat, n > 0) : Nat :=
+  match h with
+  | ⟨n, _⟩ => n
+"""
+verify_decl = "extract"
+expected_type = "{ n : Nat // n > 0 } → Nat"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "`{ n : Nat // n > 0 }` (`Subtype`) lives in `Type`, keeping the witness `n` computationally available while keeping `n > 0` proof-irrelevant in `Prop`!",
+  "Change the parameter type to `h : { n : Nat // n > 0 }` and return `h.val` (or match `⟨n, _⟩ => n`)."
+]
+reference_solution = """
+def extract (h : { n : Nat // n > 0 }) : Nat :=
+  match h with
+  | ⟨n, _⟩ => n
+"""
+explanation = "If Lean allowed extracting `n` from `∃ n, n > 0`, then `⟨1, _⟩ = ⟨2, _⟩` (by proof irrelevance!) would imply `1 = 2`! Using `Subtype` (`{ n // P n } : Type`) preserves soundness."
+
+[[drills]]
+id = "S8.2-c"
+node_id = "S8.2"
+title = "Which `Prop`s Allow Large Elimination into `Type`?"
+mode = "predict"
+prompt = "Inspect `@False.rec`, `@Eq.rec`, and `@Or.rec` to see which return `Sort u` vs `Prop`."
+starter_code = """
+#check @False.rec
+#check @Eq.rec
+#check @Or.rec
+#check @Exists.rec
+"""
+predict_question = "Which pair of `Prop` types CAN eliminate into `Type` (`Sort u`) without breaking proof irrelevance?"
+predict_choices = [
+  "`False` and `Eq` (subsingletons: ≤1 constructor, no computational fields)",
+  "`Or` and `Exists`",
+  "`Eq` and `Or`",
+  "None — no `Prop` can ever eliminate into `Type`"
+]
+predict_answer_index = 0
+reference_solution = """
+#check @False.rec
+#check @Eq.rec
+#check @Or.rec
+#check @Exists.rec
+"""
+explanation = "`False` has 0 constructors (vacuously safe) and `Eq` has 1 constructor whose only data is already an index (`a`). Neither can leak hidden information out of a proof."
+
+# --- S8.3 Drills ---
+
+[[drills]]
+id = "S8.3-a"
+node_id = "S8.3"
+title = "Build a `Decidable` Instance for `Even`"
+mode = "build_core"
+prompt = "Implement `instance : Decidable (Even n)` so `by decide` automatically proves `Even 6` and `¬Even 5`!"
+starter_code = """
+namespace Sandbox
+
+inductive Even : Nat → Prop where
+  | zero : Even 0
+  | step : {n : Nat} → Even n → Even (n + 2)
+
+instance decEven : (n : Nat) → Decidable (Even n)
+  | 0 => isTrue Even.zero
+  | 1 => isFalse (fun h => nomatch h)
+  | n + 2 =>
+    match decEven n with
+    | isTrue h => sorry
+    | isFalse h => sorry
+
+theorem even_6 : Even 6 := by decide
+theorem not_even_5 : ¬Even 5 := by decide
+
+end Sandbox
+"""
+verify_decl = "Sandbox.even_6"
+expected_type = "Sandbox.Even 6"
+verify_footer = """
+example : ¬Sandbox.Even 5 := Sandbox.not_even_5
+"""
+forbid_tactics = false
+allowed_axioms = ["propext"]
+hints = [
+  "In `| isTrue h =>`, return `isTrue (Even.step h)`.",
+  "In `| isFalse h =>`, return `isFalse (fun h2 => match h2 with | Even.step hn => h hn)`!"
+]
+reference_solution = """
+namespace Sandbox
+
+inductive Even : Nat → Prop where
+  | zero : Even 0
+  | step : {n : Nat} → Even n → Even (n + 2)
+
+instance decEven : (n : Nat) → Decidable (Even n)
+  | 0 => isTrue Even.zero
+  | 1 => isFalse (fun h => nomatch h)
+  | n + 2 =>
+    match decEven n with
+    | isTrue h => isTrue (Even.step h)
+    | isFalse h => isFalse (fun h2 => match h2 with | Even.step hn => h hn)
+
+theorem even_6 : Even 6 := by decide
+theorem not_even_5 : ¬Even 5 := by decide
+
+end Sandbox
+"""
+explanation = "`decide` isn't magic—it simply asks typeclass synthesis for `Decidable P`, computes it in the kernel, and extracts the proof inside `isTrue`!"
+
+[[drills]]
+id = "S8.3-b"
+node_id = "S8.3"
+title = "Dependent `if` (`dite`) for Safe List Indexing"
+mode = "term_forge"
+prompt = "Write `getOrDefault` using `if h : i < xs.length then xs[i] else d` so the bounds proof `h` is passed automatically into `xs[i]`."
+starter_code = """
+def getOrDefault {α : Type} (xs : List α) (i : Nat) (d : α) : α :=
+  sorry
+"""
+verify_decl = "getOrDefault"
+expected_type = "{α : Type} → List α → Nat → α → α"
+verify_footer = """
+example : getOrDefault [10, 20, 30] 1 0 = 20 := rfl
+example : getOrDefault [10, 20, 30] 9 0 = 0 := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Use dependent if: `if h : i < xs.length then xs[i] else d`.",
+  "Inside the `then` branch, `h : i < xs.length` is in scope so `xs[i]` verifies bounds at compile time!"
+]
+reference_solution = """
+def getOrDefault {α : Type} (xs : List α) (i : Nat) (d : α) : α :=
+  if h : i < xs.length then xs[i] else d
+"""
+explanation = "Dependent `if` (`dite`) connects runtime branching (`Decidable (i < xs.length)`) to static proof obligations (`xs[i]`) with zero runtime panic paths."
+
+# --- S8.4 Drills ---
+
+[[drills]]
+id = "S8.4-a"
+node_id = "S8.4"
+title = "Build Unordered Pairs via `Quot` & `Quot.lift`"
+mode = "build_core"
+prompt = "Define `UPair` as the quotient of `Nat × Nat` identifying `(a, b) ~ (b, a)`, and lift `sumPair` onto `UPair` via `Quot.lift`."
+starter_code = """
+namespace Sandbox
+
+def pairRel (p q : Nat × Nat) : Prop :=
+  (p.1 = q.1 ∧ p.2 = q.2) ∨ (p.1 = q.2 ∧ p.2 = q.1)
+
+def UPair : Type := Quot pairRel
+
+def UPair.mk (a b : Nat) : UPair := Quot.mk pairRel (a, b)
+
+def UPair.sum : UPair → Nat :=
+  Quot.lift (fun p => p.1 + p.2) (by
+    intro p q h
+    sorry)
+
+theorem UPair.comm (a b : Nat) : UPair.mk a b = UPair.mk b a :=
+  Quot.sound (Or.inr ⟨rfl, rfl⟩)
+
+end Sandbox
+"""
+verify_decl = "Sandbox.UPair.sum"
+expected_type = "Sandbox.UPair → Nat"
+verify_footer = """
+example : Sandbox.UPair.sum (Sandbox.UPair.mk 3 5) = 8 := rfl
+example : Sandbox.UPair.mk 2 7 = Sandbox.UPair.mk 7 2 := Sandbox.UPair.comm 2 7
+"""
+forbid_tactics = false
+allowed_axioms = []
+hints = [
+  "Split `h : pairRel p q` with `cases h`.",
+  "First case: `p.1 = q.1 ∧ p.2 = q.2` → rewrite and `rfl`. Second case: `p.1 = q.2 ∧ p.2 = q.1` → rewrite and `Nat.add_comm`!"
+]
+reference_solution = """
+namespace Sandbox
+
+def pairRel (p q : Nat × Nat) : Prop :=
+  (p.1 = q.1 ∧ p.2 = q.2) ∨ (p.1 = q.2 ∧ p.2 = q.1)
+
+def UPair : Type := Quot pairRel
+
+def UPair.mk (a b : Nat) : UPair := Quot.mk pairRel (a, b)
+
+def UPair.sum : UPair → Nat :=
+  Quot.lift (fun p => p.1 + p.2) (by
+    intro p q h
+    cases h with
+    | inl h1 => rw [h1.1, h1.2]
+    | inr h2 => rw [h2.1, h2.2, Nat.add_comm])
+
+theorem UPair.comm (a b : Nat) : UPair.mk a b = UPair.mk b a :=
+  Quot.sound (Or.inr ⟨rfl, rfl⟩)
+
+end Sandbox
+"""
+explanation = "`Quot.lift` forces you to prove your function respects the equivalence relation—guaranteeing well-definedness on quotient elements!"
+
+[[drills]]
+id = "S8.4-b"
+node_id = "S8.4"
+title = "Well-Founded Termination (`myGcd`)"
+mode = "diagnose"
+prompt = "`myGcd` uses non-structural recursion (`a % b`), so Lean needs a `termination_by` measure and a decreasing proof (`Nat.mod_lt`). Fix `myGcd`."
+starter_code = """
+def myGcd (a b : Nat) : Nat :=
+  if h : b = 0 then a else myGcd b (a % b)
+termination_by a
+"""
+verify_decl = "myGcd"
+expected_type = "Nat → Nat → Nat"
+verify_footer = """
+example : myGcd 48 18 = 6 := by simp [myGcd]
+example : myGcd 17 0 = 17 := by simp [myGcd]
+"""
+forbid_tactics = false
+allowed_axioms = ["propext"]
+hints = [
+  "The argument that strictly decreases is `b`, NOT `a` (`a % b < b` whenever `b ≠ 0`)!",
+  "Change `termination_by a` to `termination_by b` and add `decreasing_by exact Nat.mod_lt a (Nat.pos_of_ne_zero h)`."
+]
+reference_solution = """
+def myGcd (a b : Nat) : Nat :=
+  if h : b = 0 then a else myGcd b (a % b)
+termination_by b
+decreasing_by exact Nat.mod_lt a (Nat.pos_of_ne_zero h)
+"""
+explanation = "Under the hood, `termination_by` compiles your recursion down to `WellFounded.fix` (`Acc.rec`), proving every call chain is finite."
+
+[[drills]]
+id = "S8.4-c"
+node_id = "S8.4"
+title = "Stage 8 Capstone: Why Non-Termination Breaks Soundness"
+mode = "predict"
+capstone = true
+prompt = "Suppose Lean allowed arbitrary non-terminating recursive functions without termination checks."
+starter_code = """
+-- Imagine Lean allowed:
+--   theorem bogus : False := bogus
+-- Because theorems are just functions/terms under Curry-Howard!
+#check @WellFounded.fix
+"""
+predict_question = "Why MUST a Curry-Howard proof assistant like Lean enforce termination of recursive definitions?"
+predict_choices = [
+  "Because an infinite recursion `def loop : False := loop` would type-check as a valid proof of `False`, making every proposition provable",
+  "Only to prevent the IDE from hanging during `#eval`",
+  "Because `Nat` is finite in Lean",
+  "It doesn't affect `Prop` soundness, only `Type` performance"
+]
+predict_answer_index = 0
+reference_solution = """
+#check @WellFounded.fix
+"""
+explanation = "Under Propositions-as-Types, total functions = sound proofs. Allowing general recursion (`fix : (α → α) → α`) inhabits EVERY type—including `False`—collapsing the entire logic!"

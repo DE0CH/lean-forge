@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "claude/**"]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run Rust unit tests and build
+        working-directory: backend
+        run: |
+          cargo test
+          cargo build --release
+
+      - name: Setup Node and pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Install Lean 4 via elan
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain "$(cat lean-env/lean-toolchain)"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Build LeanForge harness
+        working-directory: lean-env
+        run: lake build
+
+      - name: Verify all drills and variants against Lean 4 kernel
+        run: ./backend/target/release/lean-forge verify-bank --drills-dir ./drills --lean-env ./lean-env --workers 4

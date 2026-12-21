@@ -1,0 +1,610 @@
+[stage]
+id = "S6"
+number = 6
+title = "Tactics as Term Builders"
+summary = "How intro, apply, refine, cases, rw, induction, and classical tactics construct underlying kernel proof terms."
+
+[[nodes]]
+id = "S6.1"
+title = "Goal State & Backward Chaining"
+prereqs = ["S2.3"]
+primer = """
+A tactic block `by ...` is a metaprogram that incrementally fills a metavariable (hole `?m : Goal`) to produce a single kernel proof term.
+- `intro x` builds `fun x => ?m`
+- `apply f` builds `f ?m1 ?m2`
+- `refine e` fills the goal with a partial term containing explicit `?_` holes
+- `exact t` fills `?m` completely with `t`.
+Watch the **Term X-Ray** panel after every proof!
+"""
+example_code = """
+theorem demo_tactic (P Q : Prop) : P → (P → Q) → Q := by
+  intro hp hpq
+  apply hpq
+  exact hp
+#drill_xray demo_tactic
+"""
+
+[[nodes]]
+id = "S6.2"
+title = "Destructuring & Case Splitting"
+prereqs = ["S5.2", "S6.1"]
+primer = """
+- `constructor` applies the unique constructor (`And.intro`, `Iff.intro`).
+- `exact Or.inl ...` / `apply Or.inl` picks a disjunction branch; `exists w` builds `Exists.intro w ?_`.
+- `cases h with | inl hp => ... | inr hq => ...` builds a `.rec` / `match` term.
+- `have ⟨a, b⟩ := h` destructures single-constructor proofs (`∧`, `∃`, `↔`) in one line.
+"""
+example_code = """
+theorem demo_cases (P Q : Prop) (h : P ∨ Q) : Q ∨ P := by
+  cases h with
+  | inl hp => exact Or.inr hp
+  | inr hq => exact Or.inl hq
+#drill_xray demo_cases
+"""
+
+[[nodes]]
+id = "S6.3"
+title = "Rewriting (`rw`) & `simp` X-Ray"
+prereqs = ["S4.2", "S6.1"]
+primer = """
+`rw [h]` uses `h : a = b` to replace `a` with `b` in the goal by constructing an `Eq.mpr` / `Eq.rec` term.
+`rw [← h]` rewrites right-to-left (`b` → `a`); `rw [h] at h2` rewrites inside hypothesis `h2`.
+`simp` repeatedly rewrites using `@[simp]` lemmas (watch Term X-Ray to see the exact kernel chain it builds!).
+"""
+example_code = """
+theorem demo_rw {α : Type} (f : α → α) {a b : α} (h : a = b) : f a = f b := by
+  rw [h]
+#drill_xray demo_rw
+"""
+
+[[nodes]]
+id = "S6.4"
+title = "Induction Tactics & Generalizing Hypotheses"
+prereqs = ["S5.3", "S6.2"]
+primer = """
+`induction n with | zero => ... | succ k ih => ...` builds a `Nat.rec` call whose motive is the CURRENT goal.
+Critical pitfall: any extra variable `m` fixed in context stays *fixed* in the inductive hypothesis `ih`!
+Use `induction n generalizing m with` (or `revert m` first) so `ih` becomes universally quantified `∀ m, ...`.
+"""
+example_code = """
+theorem demo_ind (n : Nat) : 0 + n = n := by
+  induction n with
+  | zero => rfl
+  | succ k ih =>
+    change (0 + k) + 1 = k + 1
+    rw [ih]
+#drill_xray demo_ind
+"""
+
+[[nodes]]
+id = "S6.5"
+title = "Classical Reasoning & `Classical.choice`"
+prereqs = ["S6.2"]
+primer = """
+Lean's core logic is constructive until you invoke `Classical.em` / `by_cases` / `Classical.byContradiction`.
+Those tactics pull in the kernel axiom `Classical.choice` (plus `propext` and `Quot.sound` via Diaconescu's theorem).
+Always check Term X-Ray's axiom list to see whether a proof stayed constructive or crossed into classical logic.
+"""
+example_code = """
+theorem demo_dne (P : Prop) (h : ¬¬P) : P := by
+  by_cases hp : P
+  · exact hp
+  · exact False.elim (h hp)
+#drill_xray demo_dne
+"""
+
+# --- S6.1 Drills ---
+
+[[drills]]
+id = "S6.1-a"
+node_id = "S6.1"
+title = "Bridge: Tactic → Raw Term"
+mode = "bridge"
+prompt = "This tactic proof uses `intro`, `apply`, and `exact`. Rewrite `bridge_s` as a single raw term (NO `by` block!) producing the same proof."
+starter_code = """
+-- Reference tactic version:
+-- theorem bridge_s (P Q R : Prop) : (P → Q → R) → (P → Q) → P → R := by
+--   intro f g hp
+--   apply f
+--   · exact hp
+--   · exact g hp
+
+theorem bridge_s (P Q R : Prop) : (P → Q → R) → (P → Q) → P → R :=
+  sorry
+"""
+verify_decl = "bridge_s"
+expected_type = "(P Q R : Prop) → (P → Q → R) → (P → Q) → P → R"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Every `intro` becomes a `fun` binder; `apply f` with two subgoals becomes `f arg1 arg2`.",
+  "Write `fun f g hp => f hp (g hp)`."
+]
+reference_solution = """
+theorem bridge_s (P Q R : Prop) : (P → Q → R) → (P → Q) → P → R :=
+  fun f g hp => f hp (g hp)
+"""
+explanation = "Compare Term X-Ray: the tactic script and your raw term compile to the exact same kernel expression."
+
+[[drills]]
+id = "S6.1-b"
+node_id = "S6.1"
+title = "Bridge: Term → Tactic with `refine`"
+mode = "bridge"
+prompt = "Prove `and_swap_tac` in tactic mode (`by ...`) using `intro`, `refine ⟨?_, ?_⟩`, and `exact`, then inspect the Term X-Ray!"
+starter_code = """
+theorem and_swap_tac (P Q : Prop) : P ∧ Q → Q ∧ P := by
+  sorry
+"""
+verify_decl = "and_swap_tac"
+expected_type = "(P Q : Prop) → P ∧ Q → Q ∧ P"
+forbid_tactics = false
+allowed_axioms = []
+hints = [
+  "`intro h`, then `refine ⟨?_, ?_⟩` spawns two subgoals (`Q` and `P`).",
+  "Close them with `exact h.2` and `exact h.1`."
+]
+reference_solution = """
+theorem and_swap_tac (P Q : Prop) : P ∧ Q → Q ∧ P := by
+  intro h
+  refine ⟨?_, ?_⟩
+  · exact h.2
+  · exact h.1
+"""
+explanation = "`refine` bridges term mode and tactic mode: you supply the outer term skeleton and turn `?_` holes into tactic goals."
+
+[[drills]]
+id = "S6.1-c"
+node_id = "S6.1"
+title = "Backward Chaining with `apply`"
+mode = "bridge"
+prompt = "Prove `chain_apply` using `intro`, `apply`, and `exact` in tactic mode, and watch how each `apply` transforms the goal in Infoview."
+starter_code = """
+theorem chain_apply (P Q R S : Prop) :
+    (P → Q) → (Q → R) → (R → S) → P → S := by
+  sorry
+"""
+verify_decl = "chain_apply"
+expected_type = "(P Q R S : Prop) → (P → Q) → (Q → R) → (R → S) → P → S"
+forbid_tactics = false
+allowed_axioms = []
+hints = [
+  "`intro hpq hqr hrs hp` brings all hypotheses into context.",
+  "Apply backwards from the goal `S`: `apply hrs`, `apply hqr`, `apply hpq`, `exact hp`."
+]
+reference_solution = """
+theorem chain_apply (P Q R S : Prop) :
+    (P → Q) → (Q → R) → (R → S) → P → S := by
+  intro hpq hqr hrs hp
+  apply hrs
+  apply hqr
+  apply hpq
+  exact hp
+"""
+explanation = "Check Term X-Ray: backward chaining `apply hrs; apply hqr; apply hpq; exact hp` builds the nested application `hrs (hqr (hpq hp))` from the outside in."
+
+# --- S6.2 Drills ---
+
+[[drills]]
+id = "S6.2-a"
+node_id = "S6.2"
+title = "Distributivity `↔` in Tactic Mode"
+mode = "bridge"
+prompt = "Prove `P ∧ (Q ∨ R) ↔ (P ∧ Q) ∨ (P ∧ R)` using `constructor`, `have ⟨...⟩ := ...`, and `cases`."
+starter_code = """
+theorem and_or_iff_tac (P Q R : Prop) :
+    P ∧ (Q ∨ R) ↔ (P ∧ Q) ∨ (P ∧ R) := by
+  sorry
+"""
+verify_decl = "and_or_iff_tac"
+expected_type = "(P Q R : Prop) → (P ∧ (Q ∨ R) ↔ (P ∧ Q) ∨ (P ∧ R))"
+forbid_tactics = false
+allowed_axioms = []
+hints = [
+  "Start with `constructor` to split `↔` into two implications.",
+  "In each direction, destructure `∧` via `intro ⟨hp, hqr⟩` (or `cases`) and split `∨` via `cases ... with | inl ... => | inr ... =>`."
+]
+reference_solution = """
+theorem and_or_iff_tac (P Q R : Prop) :
+    P ∧ (Q ∨ R) ↔ (P ∧ Q) ∨ (P ∧ R) := by
+  constructor
+  · intro ⟨hp, hqr⟩
+    cases hqr with
+    | inl hq => exact Or.inl ⟨hp, hq⟩
+    | inr hr => exact Or.inr ⟨hp, hr⟩
+  · intro h
+    cases h with
+    | inl hpq => exact ⟨hpq.1, Or.inl hpq.2⟩
+    | inr hpr => exact ⟨hpr.1, Or.inr hpr.2⟩
+"""
+explanation = "Inspect Term X-Ray: `constructor` + `cases` generates an `Iff.intro` containing `Or.rec` and `And.intro`."
+
+[[drills]]
+id = "S6.2-b"
+node_id = "S6.2"
+title = "Existential Distribution with `exists`"
+mode = "bridge"
+prompt = "Prove `(∃ x, P x ∨ Q x) ↔ (∃ x, P x) ∨ (∃ x, Q x)` in tactic mode."
+starter_code = """
+theorem exists_or_iff {α : Type} (P Q : α → Prop) :
+    (∃ x, P x ∨ Q x) ↔ (∃ x, P x) ∨ (∃ x, Q x) := by
+  sorry
+"""
+verify_decl = "exists_or_iff"
+expected_type = "{α : Type} → (P Q : α → Prop) → ((∃ x, P x ∨ Q x) ↔ (∃ x, P x) ∨ (∃ x, Q x))"
+forbid_tactics = false
+allowed_axioms = []
+hints = [
+  "Use `constructor`.",
+  "Forward: `intro ⟨x, h⟩`, then `cases h` and return `Or.inl ⟨x, hp⟩` or `Or.inr ⟨x, hq⟩`.",
+  "Backward: `intro h; cases h`, unpack `⟨x, hp⟩`, and use `exact ⟨x, Or.inl hp⟩` (or `exists x`)."
+]
+reference_solution = """
+theorem exists_or_iff {α : Type} (P Q : α → Prop) :
+    (∃ x, P x ∨ Q x) ↔ (∃ x, P x) ∨ (∃ x, Q x) := by
+  constructor
+  · intro ⟨x, h⟩
+    cases h with
+    | inl hp => exact Or.inl ⟨x, hp⟩
+    | inr hq => exact Or.inr ⟨x, hq⟩
+  · intro h
+    cases h with
+    | inl h1 =>
+      have ⟨x, hp⟩ := h1
+      exact ⟨x, Or.inl hp⟩
+    | inr h2 =>
+      have ⟨x, hq⟩ := h2
+      exact ⟨x, Or.inr hq⟩
+"""
+explanation = "Both `have ⟨x, hp⟩ := h1` and `cases h1 with | intro x hp =>` elaborate to `Exists.elim`."
+
+[[drills]]
+id = "S6.2-c"
+node_id = "S6.2"
+title = "Fix the Broken `constructor` on `Or`"
+mode = "diagnose"
+prompt = "This proof tries `constructor` on an `Or` goal (which picks `Or.inl` blindly and gets stuck!). Fix it to pick the right branch."
+starter_code = """
+theorem pick_right_branch (P Q : Prop) (hq : Q) : P ∨ Q := by
+  constructor
+  exact hq
+"""
+verify_decl = "pick_right_branch"
+expected_type = "(P Q : Prop) → Q → P ∨ Q"
+forbid_tactics = false
+allowed_axioms = []
+hints = [
+  "`constructor` applies the FIRST constructor (`Or.inl`), changing the goal to `P`, which we don't have!",
+  "Replace `constructor` with `apply Or.inr` (or `exact Or.inr hq`)."
+]
+reference_solution = """
+theorem pick_right_branch (P Q : Prop) (hq : Q) : P ∨ Q := by
+  apply Or.inr
+  exact hq
+"""
+explanation = "`constructor` always picks the first applicable constructor—great for single-constructor types (`And`, `Iff`), dangerous for sum types like `Or`."
+
+# --- S6.3 Drills ---
+
+[[drills]]
+id = "S6.3-a"
+node_id = "S6.3"
+title = "X-Ray of `rw` (Forward & Backward)"
+mode = "bridge"
+prompt = "Prove `f a = f c` from `h1 : b = a` and `h2 : b = c` using `rw [← h1, h2]`, then check Term X-Ray to see the `Eq.mpr`/`Eq.rec` term `rw` built."
+starter_code = """
+theorem rw_bridge {α β : Type} (f : α → β) {a b c : α}
+    (h1 : b = a) (h2 : b = c) : f a = f c := by
+  sorry
+"""
+verify_decl = "rw_bridge"
+expected_type = "{α β : Type} → (f : α → β) → {a b c : α} → b = a → b = c → f a = f c"
+forbid_tactics = false
+allowed_axioms = []
+hints = [
+  "`rw [← h1]` replaces `a` with `b` in the goal, giving `f b = f c`.",
+  "Then `rw [h2]` closes the goal (`rw` automatically tries `rfl`!)."
+]
+reference_solution = """
+theorem rw_bridge {α β : Type} (f : α → β) {a b c : α}
+    (h1 : b = a) (h2 : b = c) : f a = f c := by
+  rw [← h1, h2]
+"""
+explanation = "In Term X-Ray, notice how `rw [← h1, h2]` expanded into `Eq.subst`/`Eq.mpr` calls under the hood."
+
+[[drills]]
+id = "S6.3-b"
+node_id = "S6.3"
+title = "Rewriting Inside Hypotheses (`at`)"
+mode = "bridge"
+prompt = "Use `rw [h1] at h2` (or `rw [← h1]`) to prove `P c` from `h1 : a = b`, `h2 : P a`, and `h3 : b = c`."
+starter_code = """
+theorem rw_at_hyp {α : Type} (P : α → Prop) {a b c : α}
+    (h1 : a = b) (h2 : P a) (h3 : b = c) : P c := by
+  sorry
+"""
+verify_decl = "rw_at_hyp"
+expected_type = "{α : Type} → (P : α → Prop) → {a b c : α} → a = b → P a → b = c → P c"
+forbid_tactics = false
+allowed_axioms = []
+hints = [
+  "`rw [h1, h3] at h2` turns `h2 : P a` into `h2 : P c`.",
+  "Finish with `exact h2`."
+]
+reference_solution = """
+theorem rw_at_hyp {α : Type} (P : α → Prop) {a b c : α}
+    (h1 : a = b) (h2 : P a) (h3 : b = c) : P c := by
+  rw [h1, h3] at h2
+  exact h2
+"""
+explanation = "`rw [...] at h` rewrites the type of a local hypothesis by replacing `h` with a transported `Eq.mp` proof."
+
+[[drills]]
+id = "S6.3-c"
+node_id = "S6.3"
+title = "Why `rw` Fails Under a Binder (`fun x => ...`)"
+mode = "diagnose"
+prompt = "`rw [Nat.zero_add]` cannot rewrite inside a `fun x => ...` binder because `x` is bound! Fix the proof using `funext x` first."
+starter_code = """
+theorem rw_under_binder : (fun x : Nat => 0 + x) = (fun x => x) := by
+  rw [Nat.zero_add]
+"""
+verify_decl = "rw_under_binder"
+expected_type = "(fun x : Nat => 0 + x) = (fun x : Nat => x)"
+forbid_tactics = false
+allowed_axioms = ["propext", "Quot.sound"]
+hints = [
+  "`rw` only matches closed subexpressions, not bound variables inside lambdas.",
+  "Run `funext x` first to introduce `x : Nat` into context, then `rw [Nat.zero_add]`!"
+]
+reference_solution = """
+theorem rw_under_binder : (fun x : Nat => 0 + x) = (fun x => x) := by
+  funext x
+  rw [Nat.zero_add]
+"""
+explanation = "Rewriting under a binder (`fun` or `∀`) semantically requires extensionality (`funext` / `simp` which calls `funext` for you)."
+
+# --- S6.4 Drills ---
+
+[[drills]]
+id = "S6.4-a"
+node_id = "S6.4"
+title = "Commutativity of `Nat.add` with `induction`"
+mode = "bridge"
+prompt = "Prove `a + b = b + a` using `induction b with` and inspect the `Nat.rec` term Lean synthesizes."
+starter_code = """
+theorem add_comm_tac (a b : Nat) : a + b = b + a := by
+  sorry
+"""
+verify_decl = "add_comm_tac"
+expected_type = "(a b : Nat) → a + b = b + a"
+forbid_tactics = false
+allowed_axioms = []
+hints = [
+  "Run `induction b with | zero => ... | succ k ih => ...`.",
+  "In `zero`, use `rw [Nat.zero_add]; rfl` (or `simp`).",
+  "In `succ k ih`, `rw [Nat.add_succ, Nat.succ_add, ih]`."
+]
+reference_solution = """
+theorem add_comm_tac (a b : Nat) : a + b = b + a := by
+  induction b with
+  | zero => rw [Nat.zero_add]; rfl
+  | succ k ih => rw [Nat.add_succ, Nat.succ_add, ih]
+"""
+explanation = "Check Term X-Ray: `induction b` generated `@Nat.rec` with motive `fun b => a + b = b + a`."
+
+[[drills]]
+id = "S6.4-b"
+node_id = "S6.4"
+title = "Fix the Classic Induction Generalization Trap"
+mode = "diagnose"
+prompt = "This proof of `revAux xs acc = xs.reverse ++ acc` gets stuck because `acc` is NOT generalized before `induction xs`, leaving the IH specialized to the wrong accumulator! Fix it with `generalizing acc`."
+starter_code = """
+def revAux {α : Type} : List α → List α → List α
+  | [], acc => acc
+  | x :: xs, acc => revAux xs (x :: acc)
+
+theorem revAux_eq {α : Type} (xs acc : List α) :
+    revAux xs acc = xs.reverse ++ acc := by
+  induction xs with
+  | nil => simp [revAux]
+  | cons x xs ih =>
+    simp [revAux]
+    rw [ih]
+"""
+verify_decl = "revAux_eq"
+expected_type = "{α : Type} → (xs acc : List α) → revAux xs acc = xs.reverse ++ acc"
+forbid_tactics = false
+allowed_axioms = ["propext"]
+hints = [
+  "Change `induction xs with` to `induction xs generalizing acc with`!",
+  "Now `ih` has type `∀ acc, revAux xs acc = xs.reverse ++ acc`, so `rw [ih (x :: acc)]` (plus `simp [List.append_assoc]`) closes the goal!"
+]
+reference_solution = """
+def revAux {α : Type} : List α → List α → List α
+  | [], acc => acc
+  | x :: xs, acc => revAux xs (x :: acc)
+
+theorem revAux_eq {α : Type} (xs acc : List α) :
+    revAux xs acc = xs.reverse ++ acc := by
+  induction xs generalizing acc with
+  | nil => simp [revAux]
+  | cons x xs ih =>
+    simp [revAux, ih, List.append_assoc]
+"""
+explanation = "Generalizing changing variables (`generalizing acc`) strengthens the `.rec` motive from `fun xs => P xs acc` to `fun xs => ∀ acc, P xs acc`."
+
+[[drills]]
+id = "S6.4-c"
+node_id = "S6.4"
+title = "Injectivity Proof via `generalizing`"
+mode = "bridge"
+prompt = "Prove `a + a = b + b → a = b` by induction on `a` generalizing `b` (and splitting `b` with `cases`)."
+starter_code = """
+theorem double_inj (a b : Nat) (h : a + a = b + b) : a = b := by
+  sorry
+"""
+verify_decl = "double_inj"
+expected_type = "(a b : Nat) → a + a = b + b → a = b"
+forbid_tactics = false
+allowed_axioms = ["propext"]
+hints = [
+  "`induction a generalizing b with`.",
+  "In each case, run `cases b with | zero => ... | succ k => ...`.",
+  "In contradictory `0 = k + 1 + (k + 1)` cases, `rw [Nat.add_succ] at h; cases h` closes them!"
+]
+reference_solution = """
+theorem double_inj (a b : Nat) (h : a + a = b + b) : a = b := by
+  induction a generalizing b with
+  | zero =>
+    cases b with
+    | zero => rfl
+    | succ k =>
+      rw [Nat.add_succ] at h
+      cases h
+  | succ n ih =>
+    cases b with
+    | zero =>
+      rw [Nat.add_succ] at h
+      cases h
+    | succ k =>
+      have h' : n + n = k + k := by
+        rw [Nat.add_succ, Nat.succ_add, Nat.add_succ, Nat.succ_add] at h
+        exact Nat.succ.inj (Nat.succ.inj h)
+      exact congrArg Nat.succ (ih k h')
+"""
+explanation = "Without `generalizing b`, `ih` would only apply when `b` equals `k + 1` instead of `k`!"
+
+[[drills]]
+id = "S6.4-d"
+node_id = "S6.4"
+title = "Stage 6 Capstone: Tail-Recursive Reverse Equivalence"
+mode = "bridge"
+capstone = true
+prompt = "Define tail-recursive `revTR xs := revAux xs []` and prove `revTR xs = xs.reverse` cleanly using a generalized helper lemma."
+starter_code = """
+def revAux {α : Type} : List α → List α → List α
+  | [], acc => acc
+  | x :: xs, acc => revAux xs (x :: acc)
+
+def revTR {α : Type} (xs : List α) : List α :=
+  revAux xs []
+
+theorem revTR_eq_reverse {α : Type} (xs : List α) : revTR xs = xs.reverse := by
+  sorry
+"""
+verify_decl = "revTR_eq_reverse"
+expected_type = "{α : Type} → (xs : List α) → revTR xs = xs.reverse"
+forbid_tactics = false
+allowed_axioms = ["propext"]
+hints = [
+  "Prove a helper `have helper : ∀ (ys acc : List α), revAux ys acc = ys.reverse ++ acc` by `intro ys; induction ys with`.",
+  "Specialize `helper xs []` and simplify `xs.reverse ++ []` with `List.append_nil`."
+]
+reference_solution = """
+def revAux {α : Type} : List α → List α → List α
+  | [], acc => acc
+  | x :: xs, acc => revAux xs (x :: acc)
+
+def revTR {α : Type} (xs : List α) : List α :=
+  revAux xs []
+
+theorem revTR_eq_reverse {α : Type} (xs : List α) : revTR xs = xs.reverse := by
+  have helper : ∀ (ys acc : List α), revAux ys acc = ys.reverse ++ acc := by
+    intro ys
+    induction ys with
+    | nil => intro acc; simp [revAux]
+    | cons y ys ih => intro acc; simp [revAux, ih, List.append_assoc]
+  simp [revTR, helper]
+"""
+explanation = "Strengthening the induction invariant (`[]` → arbitrary `acc`) is the single most important technique in formal verification of iterative/tail-recursive algorithms."
+
+# --- S6.5 Drills ---
+
+[[drills]]
+id = "S6.5-a"
+node_id = "S6.5"
+title = "Double Negation Elimination (`Classical.choice`)"
+mode = "bridge"
+prompt = "Prove `¬¬P → P` using `by_cases` and observe `Classical.choice` appear in Term X-Ray's axiom audit!"
+starter_code = """
+theorem dne_classical (P : Prop) : ¬¬P → P := by
+  sorry
+"""
+verify_decl = "dne_classical"
+expected_type = "(P : Prop) → ¬¬P → P"
+forbid_tactics = false
+allowed_axioms = ["propext", "Quot.sound", "Classical.choice"]
+hints = [
+  "`intro hnnp`, then `by_cases hp : P`.",
+  "In the `hp : P` branch, `exact hp`; in the `hp : ¬P` branch, `exact False.elim (hnnp hp)`."
+]
+reference_solution = """
+theorem dne_classical (P : Prop) : ¬¬P → P := by
+  intro hnnp
+  by_cases hp : P
+  · exact hp
+  · exact False.elim (hnnp hp)
+"""
+explanation = "Check Term X-Ray: `by_cases` invokes `Classical.propDecidable`, which depends on `Classical.choice` (plus `propext` and `Quot.sound`)."
+
+[[drills]]
+id = "S6.5-b"
+node_id = "S6.5"
+title = "Peirce's Law"
+mode = "bridge"
+prompt = "Prove Peirce's Law `((P → Q) → P) → P` using classical case splitting (`by_cases`)."
+starter_code = """
+theorem peirce (P Q : Prop) : ((P → Q) → P) → P := by
+  sorry
+"""
+verify_decl = "peirce"
+expected_type = "(P Q : Prop) → ((P → Q) → P) → P"
+forbid_tactics = false
+allowed_axioms = ["propext", "Quot.sound", "Classical.choice"]
+hints = [
+  "`intro h; by_cases hp : P`.",
+  "If `hp : P`, `exact hp`. If `hp : ¬P`, apply `h` and prove `P → Q` via `intro p; exact False.elim (hp p)`!"
+]
+reference_solution = """
+theorem peirce (P Q : Prop) : ((P → Q) → P) → P := by
+  intro h
+  by_cases hp : P
+  · exact hp
+  · apply h
+    intro p
+    exact False.elim (hp p)
+"""
+explanation = "Peirce's Law is classically equivalent to the Law of Excluded Middle—it is unprovable in constructive logic."
+
+[[drills]]
+id = "S6.5-c"
+node_id = "S6.5"
+title = "Constructive vs. Classical Boundary"
+mode = "predict"
+prompt = "Which of the following propositions CANNOT be proved in Lean without `Classical.choice`?"
+starter_code = """
+theorem c1 (P : Prop) : P → ¬¬P := fun hp hnp => hnp hp
+theorem c2 (P : Prop) : ¬(P ∧ ¬P) := fun ⟨hp, hnp⟩ => hnp hp
+theorem c3 (P : Prop) : ¬¬¬P → ¬P := fun hnnnp hp => hnnnp (fun hnp => hnp hp)
+#print axioms c1
+#print axioms c2
+#print axioms c3
+"""
+predict_question = "Which of these 4 tautologies genuinely REQUIRES `Classical.choice`?"
+predict_choices = [
+  "`(P → Q) → (¬P ∨ Q)`",
+  "`P → ¬¬P`",
+  "`¬(P ∧ ¬P)`",
+  "`¬¬¬P → ¬P`"
+]
+predict_answer_index = 0
+reference_solution = """
+theorem c1 (P : Prop) : P → ¬¬P := fun hp hnp => hnp hp
+theorem c2 (P : Prop) : ¬(P ∧ ¬P) := fun ⟨hp, hnp⟩ => hnp hp
+theorem c3 (P : Prop) : ¬¬¬P → ¬P := fun hnnnp hp => hnnnp (fun hnp => hnp hp)
+#print axioms c1
+#print axioms c2
+#print axioms c3
+"""
+explanation = "Setting `Q := P` in `(P → Q) → (¬P ∨ Q)` immediately yields `¬P ∨ P` (LEM)! Meanwhile `P → ¬¬P`, `¬(P ∧ ¬P)`, and even `¬¬¬P → ¬P` are all constructively valid with zero axioms."

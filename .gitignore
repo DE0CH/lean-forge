@@ -1,0 +1,15 @@
+# Rust
+backend/target/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Lean build artifacts
+lean-env/.lake/
+
+# Runtime SQLite data
+data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

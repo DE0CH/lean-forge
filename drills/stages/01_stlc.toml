@@ -1,0 +1,384 @@
+[stage]
+id = "S1"
+number = 1
+title = "Simply Typed Lambda Calculus & Reduction"
+summary = "Functions, currying, polymorphism, beta/delta/eta reduction, and definitional equality."
+
+[[nodes]]
+id = "S1.1"
+title = "Functions, Currying & Application"
+prereqs = []
+primer = """
+In Lean, `α → β → γ` groups right: `α → (β → γ)`.
+Every multi-argument function is a single-argument function returning another function.
+Write anonymous functions with `fun x => ...` (or `λ x => ...`).
+Function application groups left: `f a b` means `(f a) b`.
+"""
+example_code = """
+def add3 (x y z : Nat) : Nat := x + y + z
+#check add3
+#check add3 1
+#reduce add3 1 2 3
+"""
+
+[[nodes]]
+id = "S1.2"
+title = "Polymorphism & Type Parameters"
+prereqs = ["S1.1"]
+primer = """
+Types are first-class values in Lean (`Nat : Type`).
+Polymorphic functions take a type parameter `(α : Type)` just like any ordinary value argument.
+Later argument types can mention earlier type parameters: `(α β : Type) (f : α → β) (x : α)`.
+"""
+example_code = """
+def myId (α : Type) (x : α) : α := x
+#check myId
+#check myId Nat 42
+#reduce myId Nat 42
+"""
+
+[[nodes]]
+id = "S1.3"
+title = "Computation & Reduction Rules (β / δ / η)"
+prereqs = ["S1.1"]
+primer = """
+Lean's kernel computes during type-checking using four core reductions:
+- β: `(fun x => body) arg` substitutes `arg` for `x`.
+- δ: unfolds a transparent `def` to its body.
+- ι: reduces pattern matching / recursors on concrete constructors.
+- η: equates `fun x => f x` with `f` definitionally.
+"""
+example_code = """
+#reduce (fun x => x + 1) 4
+example : (fun x : Nat => Nat.succ x) = Nat.succ := rfl
+"""
+
+[[nodes]]
+id = "S1.4"
+title = "Definitional Equality (rfl)"
+prereqs = ["S1.3"]
+primer = """
+`rfl` proves `a = b` iff Lean's kernel reduces both sides to the exact same normal form.
+It never searches or applies theorems—it only runs β/δ/ι/η computation.
+When a recursive function is applied to an abstract variable `n`, reduction stops at the constructor match.
+"""
+example_code = """
+example : (2 + 3) * 4 = 20 := rfl
+example (n : Nat) : n + 0 = n := rfl
+"""
+
+# --- S1.1 Drills ---
+
+[[drills]]
+id = "S1.1-a"
+node_id = "S1.1"
+title = "Swap Arguments (flip)"
+mode = "term_forge"
+prompt = "Implement `myFlip` using a raw `fun` expression (no tactics)."
+starter_code = """
+def myFlip {α β γ : Type} (f : α → β → γ) : β → α → γ :=
+  sorry
+"""
+verify_decl = "myFlip"
+expected_type = "{α β γ : Type} → (α → β → γ) → β → α → γ"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Because `β → α → γ` is `β → (α → γ)`, return a function taking `b : β` and `a : α`.",
+  "Skeleton: `fun b a => f ?_ ?_`"
+]
+reference_solution = """
+def myFlip {α β γ : Type} (f : α → β → γ) : β → α → γ :=
+  fun b a => f a b
+"""
+explanation = "`myFlip` is a pure lambda term: `fun b a => f a b`. Notice how currying makes multi-argument functions single-argument functions under the hood."
+
+[[drills.variants]]
+label = "Renamed types (A, B, C)"
+replacements = [["α", "A"], ["β", "B"], ["γ", "C"], ["myFlip", "swapArgs"]]
+
+[[drills]]
+id = "S1.1-b"
+node_id = "S1.1"
+title = "Curry a Product Function"
+mode = "term_forge"
+prompt = "Convert a function taking a pair `α × β` into a curried function `α → β → γ`."
+starter_code = """
+def myCurry {α β γ : Type} (f : α × β → γ) : α → β → γ :=
+  sorry
+"""
+verify_decl = "myCurry"
+expected_type = "{α β γ : Type} → (α × β → γ) → α → β → γ"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Take `a : α` and `b : β`, build the pair `(a, b)`, and pass it to `f`.",
+  "Skeleton: `fun a b => f (?_, ?_)`"
+]
+reference_solution = """
+def myCurry {α β γ : Type} (f : α × β → γ) : α → β → γ :=
+  fun a b => f (a, b)
+"""
+explanation = "Currying witnesses the isomorphism `(α × β → γ) ≃ (α → β → γ)` — the same shape you will see as `(P ∧ Q → R) ↔ (P → Q → R)` in Stage 2."
+
+[[drills.variants]]
+label = "Renamed types (X, Y, Z)"
+replacements = [["α", "X"], ["β", "Y"], ["γ", "Z"], ["myCurry", "curryPair"]]
+
+[[drills]]
+id = "S1.1-c"
+node_id = "S1.1"
+title = "Application & Arrow Associativity"
+mode = "predict"
+prompt = "Given `f : Nat → Bool → String`, predict the exact type of `f 3`."
+starter_code = """
+def demo (f : Nat → Bool → String) := f 3
+#check demo
+"""
+predict_question = "What is the type of `f 3` when `f : Nat → Bool → String`?"
+predict_choices = [
+  "Bool → String",
+  "String",
+  "Nat → Bool",
+  "Type error — `f` needs two arguments at once"
+]
+predict_answer_index = 0
+reference_solution = """
+def demo (f : Nat → Bool → String) := f 3
+#check @demo
+"""
+explanation = "`Nat → Bool → String` means `Nat → (Bool → String)`. Applying `f` to `3 : Nat` produces a function of type `Bool → String`."
+
+# --- S1.2 Drills ---
+
+[[drills]]
+id = "S1.2-a"
+node_id = "S1.2"
+title = "Explicit Polymorphic Composition"
+mode = "term_forge"
+prompt = "Implement polymorphic function composition with explicit type parameters `α β γ : Type`."
+starter_code = """
+def comp (α β γ : Type) (g : β → γ) (f : α → β) : α → γ :=
+  sorry
+"""
+verify_decl = "comp"
+expected_type = "(α β γ : Type) → (β → γ) → (α → β) → α → γ"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Take `x : α`, apply `f` first to get a `β`, then apply `g`.",
+  "Skeleton: `fun x => g (?_ ?_)`"
+]
+reference_solution = """
+def comp (α β γ : Type) (g : β → γ) (f : α → β) : α → γ :=
+  fun x => g (f x)
+"""
+explanation = "Explicit type arguments `(α β γ : Type)` show that polymorphism is just dependent functions taking types as values."
+
+[[drills.variants]]
+label = "Renamed types (A, B, C)"
+replacements = [["α", "A"], ["β", "B"], ["γ", "C"], ["comp", "composeExplicit"]]
+
+[[drills]]
+id = "S1.2-b"
+node_id = "S1.2"
+title = "Church Twice"
+mode = "term_forge"
+prompt = "Implement `twice` which applies an endomorphism `f : α → α` two times to an input `x : α`."
+starter_code = """
+def twice (α : Type) (f : α → α) : α → α :=
+  sorry
+"""
+verify_decl = "twice"
+expected_type = "(α : Type) → (α → α) → α → α"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Return `fun x => f (f x)`.",
+  "Notice why `f` must have type `α → α` (same input and output type) to iterate it."
+]
+reference_solution = """
+def twice (α : Type) (f : α → α) : α → α :=
+  fun x => f (f x)
+"""
+explanation = "Applying `twice` to itself (`twice (α → α) (twice α)`) applies `f` 4 times—this is the Church numeral 2."
+
+[[drills]]
+id = "S1.2-c"
+node_id = "S1.2"
+title = "Fix the Polymorphic Type Mismatch"
+mode = "diagnose"
+prompt = "`applyTwice` fails to type-check because `f` changes the type from `α` to `β`. Fix the signature and keep the body computing `f (f x)`."
+starter_code = """
+def applyTwice {α β : Type} (f : α → β) (x : α) : α :=
+  f (f x)
+"""
+verify_decl = "applyTwice"
+expected_type = "{α : Type} → (α → α) → α → α"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "If `f x : β`, then `f (f x)` requires `β` to be the same type as `α`.",
+  "Remove `β` and type `f : α → α`."
+]
+reference_solution = """
+def applyTwice {α : Type} (f : α → α) (x : α) : α :=
+  f (f x)
+"""
+explanation = "Iterated self-application `f (f x)` forces `f`'s domain and codomain to coincide (`α → α`)."
+
+# --- S1.3 Drills ---
+
+[[drills]]
+id = "S1.3-a"
+node_id = "S1.3"
+title = "Beta & Eta Definitional Equality"
+mode = "predict"
+prompt = "Inspect both `rfl` checks below. Which ones succeed in Lean's kernel?"
+starter_code = """
+example : (fun x : Nat => x + 1) 4 = 5 := rfl
+example : (fun x : Nat => Nat.succ x) = Nat.succ := rfl
+"""
+predict_question = "Do `(fun x => x + 1) 4 = 5` (β) and `(fun x => Nat.succ x) = Nat.succ` (η) both hold by `rfl`?"
+predict_choices = [
+  "Both hold by `rfl` (Lean's kernel supports both β and η)",
+  "Only β holds; η requires `funext`",
+  "Only η holds; β requires `simp`",
+  "Neither holds by `rfl`"
+]
+predict_answer_index = 0
+reference_solution = """
+example : (fun x : Nat => x + 1) 4 = 5 := rfl
+example : (fun x : Nat => Nat.succ x) = Nat.succ := rfl
+"""
+explanation = "Lean's kernel has built-in η-equivalence for functions (`fun x => f x` is definitionally equal to `f`) as well as β/δ/ι reduction."
+
+[[drills]]
+id = "S1.3-b"
+node_id = "S1.3"
+title = "Proof by Pure Kernel Computation"
+mode = "term_forge"
+prompt = "Prove this higher-order β-reduction identity without any tactics—pure kernel reduction (`rfl`)."
+starter_code = """
+theorem beta_eval :
+    ((fun (f : Nat → Nat) (x : Nat) => f (f x)) (fun n => n + 2) 3) = 7 :=
+  sorry
+"""
+verify_decl = "beta_eval"
+expected_type = "((fun (f : Nat → Nat) (x : Nat) => f (f x)) (fun n => n + 2) 3) = 7"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Both sides compute to `7` via β-reduction and `Nat.add` ι-reduction.",
+  "The entire proof term is just `rfl`."
+]
+reference_solution = """
+theorem beta_eval :
+    ((fun (f : Nat → Nat) (x : Nat) => f (f x)) (fun n => n + 2) 3) = 7 :=
+  rfl
+"""
+explanation = "In dependent type theory, computation happens inside the type-checker. `rfl` verifies that the LHS normalizes to `7`."
+
+[[drills]]
+id = "S1.3-c"
+node_id = "S1.3"
+title = "Let-Binding Unfolding (ζ-Reduction)"
+mode = "diagnose"
+prompt = "Fix `zeta_eq` so `rfl` succeeds by making the right-hand side match the normal form of the `let` expression."
+starter_code = """
+theorem zeta_eq :
+    (let double := fun n : Nat => n + n
+     double (double 3)) = 9 :=
+  rfl
+"""
+verify_decl = "zeta_eq"
+expected_type = "(let double := fun n : Nat => n + n; double (double 3)) = 12"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "`double 3` reduces to `6`, and `double 6` reduces to `12`.",
+  "Change `9` to `12`."
+]
+reference_solution = """
+theorem zeta_eq :
+    (let double := fun n : Nat => n + n
+     double (double 3)) = 12 :=
+  rfl
+"""
+explanation = "`let`-bindings reduce via ζ-reduction (substituting the local definition). Here `double (double 3)` reduces to `12`, so `= 9` is rejected by the kernel."
+
+# --- S1.4 Drills ---
+
+[[drills]]
+id = "S1.4-a"
+node_id = "S1.4"
+title = "Will `rfl` Succeed? (`Nat.add` Trap)"
+mode = "predict"
+prompt = "In Lean 4 core, `Nat.add` is defined by recursion on its SECOND argument (`Nat.add a 0 = a`, `Nat.add a (b+1) = (Nat.add a b) + 1`)."
+starter_code = """
+example (n : Nat) : n + 0 = n := rfl
+-- Compare with: example (n : Nat) : 0 + n = n := rfl
+"""
+predict_question = "For an arbitrary variable `n : Nat`, which equalities succeed with `rfl`?"
+predict_choices = [
+  "Only `n + 0 = n` succeeds by `rfl`; `0 + n = n` fails",
+  "Only `0 + n = n` succeeds by `rfl`; `n + 0 = n` fails",
+  "Both `n + 0 = n` and `0 + n = n` succeed by `rfl`",
+  "Neither succeeds because `n` is an abstract variable"
+]
+predict_answer_index = 0
+reference_solution = """
+example (n : Nat) : n + 0 = n := rfl
+"""
+explanation = "Because `Nat.add` matches on its second argument, `n + 0` immediately ι-reduces to `n` even when `n` is unknown. `0 + n` is stuck waiting for `n` to be a constructor, so it requires induction!"
+
+[[drills]]
+id = "S1.4-b"
+node_id = "S1.4"
+title = "ι-Reduction on `Bool` and Pairs"
+mode = "term_forge"
+prompt = "Prove `pair_bool_reduce` by pure definitional equality (`rfl`)."
+starter_code = """
+theorem pair_bool_reduce {α : Type} (a b : α) :
+    (if !false then (a, b).1 else b) = a :=
+  sorry
+"""
+verify_decl = "pair_bool_reduce"
+expected_type = "{α : Type} → (a b : α) → (if !false then (a, b).1 else b) = a"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "`!false` reduces to `true`, `if true then x else y` reduces to `x`, and `(a, b).1` reduces to `a`.",
+  "Use `rfl`."
+]
+reference_solution = """
+theorem pair_bool_reduce {α : Type} (a b : α) :
+    (if !false then (a, b).1 else b) = a :=
+  rfl
+"""
+explanation = "Even though `a` and `b` are completely abstract values of an arbitrary type `α`, all the pattern matches (`!false`, `if true`, `.1`) hit concrete constructors, so the whole expression reduces to `a`."
+
+[[drills]]
+id = "S1.4-c"
+node_id = "S1.4"
+title = "Stage 1 Capstone: Fix the Stuck `rfl`"
+mode = "diagnose"
+capstone = true
+prompt = "This proof tries to use `rfl` on `0 + n = n`, which is stuck! Fix `defeq_right_zero` so it proves `n + 0 = n` (Wait: keep the theorem proving `n + 0 = n` by `rfl`, AND fix `add_succ_defeq` proving `a + (b + 1) = (a + b) + 1` by `rfl`)."
+starter_code = """
+theorem add_succ_defeq (a b : Nat) : (a + 1) + b = (a + b) + 1 :=
+  rfl
+"""
+verify_decl = "add_succ_defeq"
+expected_type = "(a b : Nat) → a + (b + 1) = (a + b) + 1"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "`Nat.add` recurses on its SECOND argument, so `(a + 1) + b` is stuck on `b`.",
+  "Change the LHS to `a + (b + 1)` so `Nat.add` sees the `.succ` constructor in its second argument!"
+]
+reference_solution = """
+theorem add_succ_defeq (a b : Nat) : a + (b + 1) = (a + b) + 1 :=
+  rfl
+"""
+explanation = "Understanding WHICH argument a definition pattern-matches on predicts instantly whether `rfl` will fire or get stuck—one of the highest-leverage skills in dependent type theory."

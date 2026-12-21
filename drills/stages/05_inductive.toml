@@ -40,7 +40,7 @@ title = "Term-Mode Induction on `Nat` & `List`"
 prereqs = ["S5.2"]
 primer = """
 Under Curry-Howard, **proof by induction IS structural recursion returning a `Prop`**.
-Writing `theorem zero_add : ∀ n, 0 + n = n | 0 => rfl | n + 1 => congrArg Nat.succ (zero_add n)` literally uses the recursive call `zero_add n` as the inductive hypothesis!
+Writing `theorem zero_add : ∀ n, 0 + n = n | 0 => rfl | n + 1 => congrArg Nat.succ (zero_add n)` uses the recursive call `zero_add n` directly as the inductive hypothesis.
 """
 example_code = """
 theorem zero_add_demo : (n : Nat) → 0 + n = n

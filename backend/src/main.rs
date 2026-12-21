@@ -116,6 +116,8 @@ async fn main() -> Result<()> {
                 .route("/health", get(api_health))
                 .route("/curriculum", get(api_curriculum))
                 .route("/session", get(api_session))
+                .route("/nodes/{id}", get(api_get_node))
+                .route("/lessons/{id}/read", post(api_mark_lesson_read))
                 .route("/drills/{id}", get(api_get_drill))
                 .route("/check", post(api_check))
                 .route("/predict", post(api_predict))
@@ -318,12 +320,26 @@ struct NodeView {
     prereqs: Vec<String>,
     primer: String,
     example_code: String,
+    has_lesson: bool,
+    lesson_read: bool,
     status: NodeStatus,
     stability: f64,
     retrievability: f64,
     reps: u32,
     lapses: u32,
     due_at: Option<String>,
+    drills: Vec<DrillSummary>,
+}
+
+#[derive(Serialize)]
+struct NodeDetailResponse {
+    node: drills::ConceptNode,
+    stage: drills::StageMeta,
+    lesson_read: bool,
+    status: NodeStatus,
+    stability: f64,
+    retrievability: f64,
+    reps: u32,
     drills: Vec<DrillSummary>,
 }
 
@@ -350,6 +366,7 @@ struct ProgressSummary {
 async fn api_curriculum(State(state): State<Arc<AppState>>) -> Result<Json<CurriculumResponse>, ApiError> {
     let memory = state.db.load_all_node_memory()?;
     let solved = state.db.load_solved_drills()?;
+    let read_lessons = state.db.load_read_lessons()?;
     let now = Utc::now();
     let default_mem = MemoryState::default();
 
@@ -395,6 +412,8 @@ async fn api_curriculum(State(state): State<Arc<AppState>>) -> Result<Json<Curri
             prereqs: n.prereqs.clone(),
             primer: n.primer.clone(),
             example_code: n.example_code.clone(),
+            has_lesson: n.lesson.is_some(),
+            lesson_read: read_lessons.contains(&n.id),
             status,
             stability: mem.stability,
             retrievability: r,
@@ -424,6 +443,72 @@ async fn api_curriculum(State(state): State<Arc<AppState>>) -> Result<Json<Curri
         },
         nodes,
     }))
+}
+
+async fn api_get_node(
+    State(state): State<Arc<AppState>>,
+    AxumPath(id): AxumPath<String>,
+) -> Result<Json<NodeDetailResponse>, ApiError> {
+    let node = state
+        .bank
+        .get_node(&id)
+        .ok_or_else(|| ApiError::not_found(format!("node `{}` not found", id)))?
+        .clone();
+    let stage = state
+        .bank
+        .stages
+        .iter()
+        .find(|s| s.id == node.stage_id)
+        .ok_or_else(|| ApiError::not_found("stage not found"))?
+        .clone();
+    let memory = state.db.load_all_node_memory()?;
+    let solved = state.db.load_solved_drills()?;
+    let read_lessons = state.db.load_read_lessons()?;
+    let now = Utc::now();
+    let default_mem = MemoryState::default();
+    let mem = memory.get(&node.id).map(|(m, _)| m).unwrap_or(&default_mem);
+    let prereq_states: Vec<&MemoryState> = node
+        .prereqs
+        .iter()
+        .map(|p| memory.get(p).map(|(m, _)| m).unwrap_or(&default_mem))
+        .collect();
+    let status = compute_node_status(mem, &prereq_states, now);
+    let r = current_retrievability(mem, now);
+    let drills = state
+        .bank
+        .drills_for_node(&node.id)
+        .into_iter()
+        .map(|d| DrillSummary {
+            id: d.id.clone(),
+            title: d.title.clone(),
+            mode: d.mode,
+            capstone: d.capstone,
+            solved_count: solved.get(&d.id).copied().unwrap_or(0),
+            variant_count: d.variants.len(),
+        })
+        .collect();
+
+    Ok(Json(NodeDetailResponse {
+        lesson_read: read_lessons.contains(&node.id),
+        node,
+        stage,
+        status,
+        stability: mem.stability,
+        retrievability: r,
+        reps: mem.reps,
+        drills,
+    }))
+}
+
+async fn api_mark_lesson_read(
+    State(state): State<Arc<AppState>>,
+    AxumPath(id): AxumPath<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    if state.bank.get_node(&id).is_none() {
+        return Err(ApiError::not_found(format!("node `{}` not found", id)));
+    }
+    state.db.mark_lesson_read(&id)?;
+    Ok(Json(serde_json::json!({ "ok": true, "node_id": id })))
 }
 
 #[derive(Deserialize)]

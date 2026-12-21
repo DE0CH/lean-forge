@@ -2,6 +2,7 @@ import type {
   CheckApiResponse,
   CurriculumResponse,
   DrillDetailResponse,
+  NodeDetailResponse,
   PredictResponse,
   Rating,
   ReviewResponse,
@@ -32,6 +33,16 @@ export function fetchCurriculum(): Promise<CurriculumResponse> {
 
 export function fetchSession(limit = 8): Promise<SessionResponse> {
   return requestJson(`/api/session?limit=${limit}`)
+}
+
+export function fetchNode(id: string): Promise<NodeDetailResponse> {
+  return requestJson(`/api/nodes/${encodeURIComponent(id)}`)
+}
+
+export function markLessonRead(id: string): Promise<{ ok: boolean; node_id: string }> {
+  return requestJson(`/api/lessons/${encodeURIComponent(id)}/read`, {
+    method: 'POST',
+  })
 }
 
 export function fetchDrill(id: string, variant = 0): Promise<DrillDetailResponse> {

@@ -258,26 +258,26 @@ id = "S1.3-b"
 node_id = "S1.3"
 title = "Proof by Pure Kernel Computation"
 mode = "term_forge"
-prompt = "Prove this higher-order β-reduction identity without any tactics—pure kernel reduction (`rfl`)."
+prompt = "Trace the higher-order β-reduction on the left-hand side by hand and replace `sorry` with its normal form (`Nat`) so `rfl` verifies the equality."
 starter_code = """
 theorem beta_eval :
-    ((fun (f : Nat → Nat) (x : Nat) => f (f x)) (fun n => n + 2) 3) = 7 :=
-  sorry
+    ((fun (f : Nat → Nat) (x : Nat) => f (f x)) (fun n => n + 2) 3) = sorry :=
+  rfl
 """
 verify_decl = "beta_eval"
 expected_type = "((fun (f : Nat → Nat) (x : Nat) => f (f x)) (fun n => n + 2) 3) = 7"
 forbid_tactics = true
 allowed_axioms = []
 hints = [
-  "Both sides compute to `7` via β-reduction and `Nat.add` ι-reduction.",
-  "The entire proof term is just `rfl`."
+  "Plug `f := fun n => n + 2` and `x := 3` into `f (f x)`.",
+  "`f 3` evaluates to `5`, and `f 5` evaluates to `7`."
 ]
 reference_solution = """
 theorem beta_eval :
     ((fun (f : Nat → Nat) (x : Nat) => f (f x)) (fun n => n + 2) 3) = 7 :=
   rfl
 """
-explanation = "In dependent type theory, computation happens inside the type-checker. `rfl` verifies that the LHS normalizes to `7`."
+explanation = "In dependent type theory, computation runs inside the type-checker. Because the kernel β/ι-reduces the left-hand side to `7`, `rfl` accepts `7 = 7` with zero algebra steps."
 
 [[drills]]
 id = "S1.3-c"
@@ -337,19 +337,19 @@ id = "S1.4-b"
 node_id = "S1.4"
 title = "ι-Reduction on `Bool` and Pairs"
 mode = "term_forge"
-prompt = "Prove `pair_bool_reduce` by pure definitional equality (`rfl`)."
+prompt = "Trace the `Bool` and pair ι-reduction on the left-hand side and replace `sorry` with the simplified expression (`a` or `b`) so `rfl` verifies the equality."
 starter_code = """
 theorem pair_bool_reduce {α : Type} (a b : α) :
-    (if !false then (a, b).1 else b) = a :=
-  sorry
+    (if !false then (a, b).1 else b) = sorry :=
+  rfl
 """
 verify_decl = "pair_bool_reduce"
 expected_type = "{α : Type} → (a b : α) → (if !false then (a, b).1 else b) = a"
 forbid_tactics = true
 allowed_axioms = []
 hints = [
-  "`!false` reduces to `true`, `if true then x else y` reduces to `x`, and `(a, b).1` reduces to `a`.",
-  "Use `rfl`."
+  "`!false` reduces to `true`, so `if true then (a, b).1 else b` selects `(a, b).1`.",
+  "`.1` projects the first component of `(a, b)`, which is `a`."
 ]
 reference_solution = """
 theorem pair_bool_reduce {α : Type} (a b : α) :
@@ -364,7 +364,7 @@ node_id = "S1.4"
 title = "Stage 1 Capstone: Fix the Stuck `rfl`"
 mode = "diagnose"
 capstone = true
-prompt = "This proof tries to use `rfl` on `0 + n = n`, which is stuck! Fix `defeq_right_zero` so it proves `n + 0 = n` (Wait: keep the theorem proving `n + 0 = n` by `rfl`, AND fix `add_succ_defeq` proving `a + (b + 1) = (a + b) + 1` by `rfl`)."
+prompt = "This proof tries to use `rfl` on `(a + 1) + b = (a + b) + 1`, which gets stuck because `Nat.add` pattern-matches on its second argument (`b`). Fix the left-hand side to `a + (b + 1)` so `rfl` succeeds by pure ι-reduction."
 starter_code = """
 theorem add_succ_defeq (a b : Nat) : (a + 1) + b = (a + b) + 1 :=
   rfl

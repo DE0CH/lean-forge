@@ -3,7 +3,7 @@ use anyhow::Result;
 use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -62,6 +62,11 @@ impl Database {
                 hints_used INTEGER NOT NULL,
                 elapsed_secs INTEGER NOT NULL,
                 created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS lesson_reads (
+                node_id TEXT PRIMARY KEY,
+                read_at TEXT NOT NULL
             );
 
             CREATE INDEX IF NOT EXISTS idx_attempts_created ON attempts(created_at DESC);
@@ -252,5 +257,27 @@ impl Database {
             out.push(r?);
         }
         Ok(out)
+    }
+
+    pub fn load_read_lessons(&self) -> Result<HashSet<String>> {
+        let conn = self.conn.lock().expect("db lock poisoned");
+        let mut stmt = conn.prepare("SELECT node_id FROM lesson_reads")?;
+        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        let mut set = HashSet::new();
+        for r in rows {
+            set.insert(r?);
+        }
+        Ok(set)
+    }
+
+    pub fn mark_lesson_read(&self, node_id: &str) -> Result<()> {
+        let now = Utc::now().to_rfc3339();
+        let conn = self.conn.lock().expect("db lock poisoned");
+        conn.execute(
+            "INSERT INTO lesson_reads (node_id, read_at) VALUES (?1, ?2)
+             ON CONFLICT(node_id) DO UPDATE SET read_at = excluded.read_at",
+            params![node_id, now],
+        )?;
+        Ok(())
     }
 }

@@ -128,7 +128,11 @@ async fn main() -> Result<()> {
                 .allow_methods(Any)
                 .allow_headers(Any);
 
-            let mut app = Router::new().nest("/api", api).layer(cors);
+            let mut app = Router::new()
+                .route("/healthz", get(api_health))
+                .route("/readyz", get(api_health))
+                .nest("/api", api)
+                .layer(cors);
 
             if static_dir.exists() {
                 let index_html = static_dir.join("index.html");

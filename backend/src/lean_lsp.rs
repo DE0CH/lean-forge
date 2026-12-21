@@ -86,14 +86,14 @@ struct LeanWorker {
     server: Option<RunningServer>,
 }
 
-fn resolve_lake_binary() -> PathBuf {
+fn resolve_bin(name: &str) -> PathBuf {
     if let Ok(home) = std::env::var("HOME") {
-        let elan_lake = Path::new(&home).join(".elan/bin/lake");
-        if elan_lake.exists() {
-            return elan_lake;
+        let elan_bin = Path::new(&home).join(".elan/bin").join(name);
+        if elan_bin.exists() {
+            return elan_bin;
         }
     }
-    PathBuf::from("lake")
+    PathBuf::from(name)
 }
 
 fn strip_lean_fence(s: &str) -> String {
@@ -138,10 +138,21 @@ impl LeanWorker {
                 self.lean_env_dir.display()
             )
         })?;
-        let lake = resolve_lake_binary();
-        let mut cmd = Command::new(&lake);
-        cmd.args(["env", "lean", "--server"])
-            .current_dir(&abs_dir)
+        let use_direct_lean = std::env::var("LEAN_PATH")
+            .map(|v| !v.is_empty())
+            .unwrap_or(false);
+        let mut cmd = if use_direct_lean {
+            let lean = resolve_bin("lean");
+            let mut c = Command::new(&lean);
+            c.arg("--server");
+            c
+        } else {
+            let lake = resolve_bin("lake");
+            let mut c = Command::new(&lake);
+            c.args(["env", "lean", "--server"]);
+            c
+        };
+        cmd.current_dir(&abs_dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
@@ -156,7 +167,7 @@ impl LeanWorker {
 
         let mut child = cmd
             .spawn()
-            .with_context(|| format!("spawning `{}` env lean --server", lake.display()))?;
+            .with_context(|| format!("spawning Lean LSP server (direct={})", use_direct_lean))?;
         let stdin = child.stdin.take().ok_or_else(|| anyhow!("missing stdin"))?;
         let stdout = child
             .stdout

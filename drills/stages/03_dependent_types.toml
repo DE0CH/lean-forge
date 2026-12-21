@@ -1,0 +1,463 @@
+[stage]
+id = "S3"
+number = 3
+title = "Dependent Types: Π and Σ"
+summary = "Dependent functions (∀), dependent pairs (Σ / ∃), quantifier proofs in term mode, and length-indexed vectors."
+
+[[nodes]]
+id = "S3.1"
+title = "Dependent Functions (Π-Types & ∀)"
+prereqs = ["S1.2", "S2.1"]
+primer = """
+A dependent function `(x : α) → β x` has a return type that depends on the input VALUE `x`.
+Universal quantification `∀ x : α, P x` is literally identical to `(x : α) → P x` when `P x : Prop`.
+Ordinary implication `P → Q` is just the special case where the return type ignores `x`.
+"""
+example_code = """
+def boolType (b : Bool) : Type := if b then Nat else String
+def pick (b : Bool) : boolType b := match b with | true => 42 | false => "ok"
+#reduce pick true
+#reduce pick false
+"""
+
+[[nodes]]
+id = "S3.2"
+title = "Dependent Pairs (Σ-Types & ∃)"
+prereqs = ["S3.1"]
+primer = """
+A dependent pair `Σ x : α, β x` (`Sigma`) bundles a value `x : α` with data `y : β x` whose type depends on `x`.
+`∃ x : α, P x` (`Exists`) is the `Prop`-level cousin: `⟨w, hw⟩` pairs a witness `w : α` with a proof `hw : P w`.
+Destructure `h : ∃ x, P x` in term mode via `fun ⟨x, hx⟩ => ...` or `Exists.elim h (fun x hx => ...)`.
+"""
+example_code = """
+theorem exists_even : ∃ n : Nat, n + n = 8 := ⟨4, rfl⟩
+#drill_xray exists_even
+"""
+
+[[nodes]]
+id = "S3.3"
+title = "Quantifier Term Proofs"
+prereqs = ["S2.3", "S3.2"]
+primer = """
+Eliminating `h : ∃ x, P x` into a target `Q : Prop` requires that `Q` does NOT mention the local witness `x`.
+Proving `∀ x, P x` is just writing `fun x => ...`.
+Specializing `h : ∀ x, P x` at `a` is just function application `h a`.
+"""
+example_code = """
+theorem all_to_one {α : Type} (P : α → Prop) (a : α) (h : ∀ x, P x) : P a := h a
+"""
+
+[[nodes]]
+id = "S3.4"
+title = "Indexed Data: Length-Indexed Vectors"
+prereqs = ["S3.2"]
+primer = """
+An inductive family `MyVec (α : Type) : Nat → Type` indexes types by values (`Nat`).
+`nil : MyVec α 0` and `cons : α → MyVec α n → MyVec α (n + 1)`.
+Because `0` can never unify with `n + 1`, matching on `MyVec α (n + 1)` automatically eliminates the `nil` case!
+"""
+example_code = """
+inductive DemoVec (α : Type) : Nat → Type where
+  | nil : DemoVec α 0
+  | cons : α → DemoVec α n → DemoVec α (n + 1)
+#check DemoVec.cons 1 (DemoVec.cons 2 DemoVec.nil)
+"""
+
+# --- S3.1 Drills ---
+
+[[drills]]
+id = "S3.1-a"
+node_id = "S3.1"
+title = "∀ IS a Dependent Function"
+mode = "predict"
+prompt = "Compare `∀ x : α, P x` and `(x : α) → P x` in Lean's kernel."
+starter_code = """
+example (α : Type) (P : α → Prop) : (∀ x : α, P x) = ((x : α) → P x) := rfl
+"""
+predict_question = "Does `(∀ x : α, P x) = ((x : α) → P x)` hold by `rfl`?"
+predict_choices = [
+  "Yes — `∀` and dependent `→` are the exact same kernel construct (Π-type)",
+  "No — `∀` is an inductive type and requires `propext`",
+  "Only when `α` is finite",
+  "No — `→` is only for `Type`, not `Prop`"
+]
+predict_answer_index = 0
+reference_solution = """
+example (α : Type) (P : α → Prop) : (∀ x : α, P x) = ((x : α) → P x) := rfl
+"""
+explanation = "In Dependent Type Theory (Calculus of Inductive Constructions), there is only ONE primitive function/quantifier type former: the Π-type `(x : α) → β x`."
+
+[[drills]]
+id = "S3.1-b"
+node_id = "S3.1"
+title = "Commute Universal Quantifiers"
+mode = "term_forge"
+prompt = "Prove `(∀ x : α, ∀ y : β, R x y) → (∀ y : β, ∀ x : α, R x y)` in term mode."
+starter_code = """
+theorem forall_swap {α β : Type} (R : α → β → Prop) :
+    (∀ x : α, ∀ y : β, R x y) → (∀ y : β, ∀ x : α, R x y) :=
+  sorry
+"""
+verify_decl = "forall_swap"
+expected_type = "{α β : Type} → (R : α → β → Prop) → (∀ x, ∀ y, R x y) → (∀ y, ∀ x, R x y)"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Remember `flip` from Stage 1? This is literally `flip` with a dependent return type `R x y`!",
+  "Skeleton: `fun h y x => h ?_ ?_`"
+]
+reference_solution = """
+theorem forall_swap {α β : Type} (R : α → β → Prop) :
+    (∀ x : α, ∀ y : β, R x y) → (∀ y : β, ∀ x : α, R x y) :=
+  fun h y x => h x y
+"""
+explanation = "Because `∀` is a dependent function, swapping quantifiers is the exact same `fun h y x => h x y` term as `flip`."
+
+[[drills.variants]]
+label = "Renamed types (A, B, Rel)"
+replacements = [["α", "A"], ["β", "B"], ["R", "Rel"], ["forall_swap", "swap_all"]]
+
+[[drills]]
+id = "S3.1-c"
+node_id = "S3.1"
+title = "Dependent Return Type Function"
+mode = "term_forge"
+prompt = "Implement `pickVal` whose return type is `Nat` when `b = true` and `String` when `b = false`."
+starter_code = """
+def pickVal : (b : Bool) → (match b with | true => Nat | false => String) :=
+  sorry
+"""
+verify_decl = "pickVal"
+expected_type = "(b : Bool) → (match b with | true => Nat | false => String)"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Match on `b : Bool` so Lean refines the return type in each branch (`Nat` vs `String`)!",
+  "Skeleton: `fun b => match b with | true => 42 | false => \"lean\"`"
+]
+reference_solution = """
+def pickVal : (b : Bool) → (match b with | true => Nat | false => String) :=
+  fun b => match b with
+  | true => 42
+  | false => "lean"
+"""
+explanation = "Dependent `match` refines the expected return type in each branch: under `true`, the match ι-reduces directly to `Nat`."
+
+# --- S3.2 Drills ---
+
+[[drills]]
+id = "S3.2-a"
+node_id = "S3.2"
+title = "Witness Construction"
+mode = "term_forge"
+prompt = "Construct a dependent pair witnessing `∃ n : Nat, n * n = 49`."
+starter_code = """
+theorem exists_sq_49 : ∃ n : Nat, n * n = 49 :=
+  sorry
+"""
+verify_decl = "exists_sq_49"
+expected_type = "∃ n : Nat, n * n = 49"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Use `Exists.intro 7 rfl` or anonymous constructor `⟨7, rfl⟩`."
+]
+reference_solution = """
+theorem exists_sq_49 : ∃ n : Nat, n * n = 49 :=
+  ⟨7, rfl⟩
+"""
+explanation = "`⟨7, rfl⟩` elaborates to `Exists.intro 7 rfl`, where `7 * 7 = 49` reduces by kernel computation."
+
+[[drills]]
+id = "S3.2-b"
+node_id = "S3.2"
+title = "Split an Existential Conjunction"
+mode = "term_forge"
+prompt = "Prove `(∃ x : α, P x ∧ Q x) → (∃ x : α, P x) ∧ (∃ x : α, Q x)` in raw term mode."
+starter_code = """
+theorem exists_and_split {α : Type} (P Q : α → Prop) :
+    (∃ x, P x ∧ Q x) → (∃ x, P x) ∧ (∃ x, Q x) :=
+  sorry
+"""
+verify_decl = "exists_and_split"
+expected_type = "{α : Type} → (P Q : α → Prop) → (∃ x, P x ∧ Q x) → (∃ x, P x) ∧ (∃ x, Q x)"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Destructure the input in one step: `fun ⟨x, hp, hq⟩ => ...`.",
+  "Return `⟨⟨x, hp⟩, ⟨x, hq⟩⟩`."
+]
+reference_solution = """
+theorem exists_and_split {α : Type} (P Q : α → Prop) :
+    (∃ x, P x ∧ Q x) → (∃ x, P x) ∧ (∃ x, Q x) :=
+  fun ⟨x, hp, hq⟩ => ⟨⟨x, hp⟩, ⟨x, hq⟩⟩
+"""
+explanation = "Nested `⟨...⟩` patterns destructure both `Exists` and `And` cleanly into `Exists.elim` and `And.rec`."
+
+[[drills.variants]]
+label = "Renamed types (A, F, G)"
+replacements = [["α", "A"], ["P", "F"], ["Q", "G"], ["exists_and_split", "split_ex_and"]]
+
+[[drills]]
+id = "S3.2-c"
+node_id = "S3.2"
+title = "Projecting a Computational Σ-Type"
+mode = "term_forge"
+prompt = "Given a dependent pair `s : Σ n : Nat, Fin (n + 1)`, return the sum `s.1 + s.2.val : Nat`."
+starter_code = """
+def sumSigma (s : Σ n : Nat, Fin (n + 1)) : Nat :=
+  sorry
+"""
+verify_decl = "sumSigma"
+expected_type = "(Σ n : Nat, Fin (n + 1)) → Nat"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "`s.1` has type `Nat` and `s.2` has type `Fin (s.1 + 1)`.",
+  "Extract the underlying `Nat` from `Fin` via `s.2.val`."
+]
+reference_solution = """
+def sumSigma (s : Σ n : Nat, Fin (n + 1)) : Nat :=
+  s.1 + s.2.val
+"""
+explanation = "Unlike `∃` (which lives in `Prop` and cannot be projected into `Type`), `Σ` lives in `Type` so `s.1` and `s.2` are ordinary computable projections."
+
+# --- S3.3 Drills ---
+
+[[drills]]
+id = "S3.3-a"
+node_id = "S3.3"
+title = "Quantifier De Morgan"
+mode = "term_forge"
+prompt = "Prove `(¬∃ x : α, P x) ↔ (∀ x : α, ¬P x)` constructively in term mode."
+starter_code = """
+theorem not_exists_iff {α : Type} (P : α → Prop) :
+    (¬∃ x, P x) ↔ (∀ x, ¬P x) :=
+  sorry
+"""
+verify_decl = "not_exists_iff"
+expected_type = "{α : Type} → (P : α → Prop) → ((¬∃ x, P x) ↔ (∀ x, ¬P x))"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Forward (`→`): given `h : (∃ x, P x) → False`, `x : α`, and `hx : P x`, call `h ⟨x, hx⟩`.",
+  "Backward (`←`): given `h : ∀ x, P x → False` and `⟨x, hx⟩`, call `h x hx`."
+]
+reference_solution = """
+theorem not_exists_iff {α : Type} (P : α → Prop) :
+    (¬∃ x, P x) ↔ (∀ x, ¬P x) :=
+  ⟨fun h x hx => h ⟨x, hx⟩, fun h ⟨x, hx⟩ => h x hx⟩
+"""
+explanation = "Notice the uncanny symmetry with currying: `(Σ → False) ↔ (Π → False)` is literally dependent currying!"
+
+[[drills.variants]]
+label = "Renamed types (T, Pred)"
+replacements = [["α", "T"], ["P", "Pred"], ["not_exists_iff", "de_morgan_exists"]]
+
+[[drills]]
+id = "S3.3-b"
+node_id = "S3.3"
+title = "Dependent Currying (`∀` and `∃`)"
+mode = "term_forge"
+prompt = "Prove `(∀ x : α, P x → R) ↔ ((∃ x : α, P x) → R)` where `R : Prop` does not depend on `x`."
+starter_code = """
+theorem exists_imp_iff {α : Type} (P : α → Prop) (R : Prop) :
+    (∀ x, P x → R) ↔ ((∃ x, P x) → R) :=
+  sorry
+"""
+verify_decl = "exists_imp_iff"
+expected_type = "{α : Type} → (P : α → Prop) → (R : Prop) → ((∀ x, P x → R) ↔ ((∃ x, P x) → R))"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Forward: `fun h ⟨x, hx⟩ => h x hx`.",
+  "Backward: `fun h x hx => h ⟨x, hx⟩`."
+]
+reference_solution = """
+theorem exists_imp_iff {α : Type} (P : α → Prop) (R : Prop) :
+    (∀ x, P x → R) ↔ ((∃ x, P x) → R) :=
+  ⟨fun h ⟨x, hx⟩ => h x hx, fun h x hx => h ⟨x, hx⟩⟩
+"""
+explanation = "This adjunction is the universal property of `∃` (dependent pairs are left adjoint to weakening)."
+
+[[drills]]
+id = "S3.3-c"
+node_id = "S3.3"
+title = "Fix the Escaping Witness"
+mode = "diagnose"
+prompt = "This proof tries to return `hx : P x` directly from `Exists.elim`, but the witness `x` cannot escape the scope of `∃`. Fix the return type and body to prove `∃ x, P x → P x`... wait: fix `ex_mp` so it proves `(∃ x, P x) → (∀ x, P x → Q) → Q`."
+starter_code = """
+theorem ex_mp {α : Type} (P : α → Prop) (Q : Prop)
+    (h1 : ∃ x, P x) (h2 : ∀ x, P x → Q) : Q :=
+  h2 h1.1 h1.2
+"""
+verify_decl = "ex_mp"
+expected_type = "{α : Type} → (P : α → Prop) → (Q : Prop) → (∃ x, P x) → (∀ x, P x → Q) → Q"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "`Exists` does NOT have `.1`/`.2` projections into `Type` (that would violate proof irrelevance!).",
+  "Use `Exists.elim h1 (fun x hx => h2 x hx)` or `match h1 with | ⟨x, hx⟩ => h2 x hx`."
+]
+reference_solution = """
+theorem ex_mp {α : Type} (P : α → Prop) (Q : Prop)
+    (h1 : ∃ x, P x) (h2 : ∀ x, P x → Q) : Q :=
+  match h1 with
+  | ⟨x, hx⟩ => h2 x hx
+"""
+explanation = "You can unpack an `Exists` witness ONLY while producing another `Prop` (`Q`). We'll explore the deep type-theoretic reason (proof irrelevance) in Stage 8."
+
+[[drills]]
+id = "S3.3-d"
+node_id = "S3.3"
+title = "The Barber Paradox"
+mode = "term_forge"
+prompt = "Prove constructively that no barber shaves precisely those people who do not shave themselves."
+starter_code = """
+theorem barber_paradox {Person : Type} (Shaves : Person → Person → Prop) :
+    ¬∃ b : Person, ∀ x : Person, Shaves b x ↔ ¬Shaves x x :=
+  sorry
+"""
+verify_decl = "barber_paradox"
+expected_type = "{Person : Type} → (Shaves : Person → Person → Prop) → ¬∃ b, ∀ x, Shaves b x ↔ ¬Shaves x x"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Destructure `fun ⟨b, hb⟩ => ...` and specialize `hb` at `b`: `let h := hb b` (`Shaves b b ↔ ¬Shaves b b`).",
+  "First build `hns : ¬Shaves b b := fun hs => h.mp hs hs`, then feed `h.mpr hns` into `hns`!"
+]
+reference_solution = """
+theorem barber_paradox {Person : Type} (Shaves : Person → Person → Prop) :
+    ¬∃ b : Person, ∀ x : Person, Shaves b x ↔ ¬Shaves x x :=
+  fun ⟨b, hb⟩ =>
+    let h := hb b
+    let hns : ¬Shaves b b := fun hs => h.mp hs hs
+    hns (h.mpr hns)
+"""
+explanation = "Diagonalization (`hb b`) is the exact core of Russell's paradox and Cantor's theorem (which you'll prove in Stage 9)."
+
+# --- S3.4 Drills ---
+
+[[drills]]
+id = "S3.4-a"
+node_id = "S3.4"
+title = "Build `MyVec` (Length-Indexed Vector)"
+mode = "build_core"
+prompt = "Define `inductive MyVec (α : Type) : Nat → Type` with `nil` and `cons`, and write a length-2 vector `vec2 : MyVec Nat 2`."
+starter_code = """
+namespace Sandbox
+
+inductive MyVec (α : Type) : Nat → Type where
+  | nil  : MyVec α 0
+  | cons : {n : Nat} → α → MyVec α n → MyVec α (n + 1)
+
+def vec2 : MyVec Nat 2 :=
+  sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.vec2"
+expected_type = "Sandbox.MyVec Nat 2"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Apply `MyVec.cons` twice to `MyVec.nil`.",
+  "Example: `MyVec.cons 10 (MyVec.cons 20 MyVec.nil)`."
+]
+reference_solution = """
+namespace Sandbox
+
+inductive MyVec (α : Type) : Nat → Type where
+  | nil  : MyVec α 0
+  | cons : {n : Nat} → α → MyVec α n → MyVec α (n + 1)
+
+def vec2 : MyVec Nat 2 :=
+  MyVec.cons 10 (MyVec.cons 20 MyVec.nil)
+
+end Sandbox
+"""
+explanation = "Notice how `Nat` is an *index* (after the colon `: Nat → Type`), allowing each constructor to pick a different `Nat` (`0` vs `n + 1`), while `α` is a *parameter* fixed across all constructors."
+
+[[drills]]
+id = "S3.4-b"
+node_id = "S3.4"
+title = "Total `MyVec.head` (No `Option` Needed)"
+mode = "build_core"
+prompt = "Implement `MyVec.head` on non-empty vectors `MyVec α (n + 1)`. Because `0 ≠ n + 1`, Lean knows the `nil` case is impossible!"
+starter_code = """
+namespace Sandbox
+
+inductive MyVec (α : Type) : Nat → Type where
+  | nil  : MyVec α 0
+  | cons : {n : Nat} → α → MyVec α n → MyVec α (n + 1)
+
+def MyVec.head {α : Type} {n : Nat} : MyVec α (n + 1) → α :=
+  sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.MyVec.head"
+expected_type = "{α : Type} → {n : Nat} → Sandbox.MyVec α (n + 1) → α"
+forbid_tactics = true
+allowed_axioms = ["propext"]
+hints = [
+  "Match directly on `MyVec.cons a _` — you don't even have to list `nil`!",
+  "Skeleton: `fun | MyVec.cons a _ => a`"
+]
+reference_solution = """
+namespace Sandbox
+
+inductive MyVec (α : Type) : Nat → Type where
+  | nil  : MyVec α 0
+  | cons : {n : Nat} → α → MyVec α n → MyVec α (n + 1)
+
+def MyVec.head {α : Type} {n : Nat} : MyVec α (n + 1) → α
+  | MyVec.cons a _ => a
+
+end Sandbox
+"""
+explanation = "Dependent pattern matching refutes `MyVec.nil` automatically by constructor disjointness (`0 ≠ n + 1`)."
+
+[[drills]]
+id = "S3.4-c"
+node_id = "S3.4"
+title = "Stage 3 Capstone: Length-Safe `MyVec.zipWith`"
+mode = "build_core"
+capstone = true
+prompt = "Implement `MyVec.zipWith` combining two vectors of the EXACT same length `n`. Notice you never need a mismatched-length branch!"
+starter_code = """
+namespace Sandbox
+
+inductive MyVec (α : Type) : Nat → Type where
+  | nil  : MyVec α 0
+  | cons : {n : Nat} → α → MyVec α n → MyVec α (n + 1)
+
+def MyVec.zipWith {α β γ : Type} {n : Nat}
+    (f : α → β → γ) : MyVec α n → MyVec β n → MyVec γ n :=
+  sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.MyVec.zipWith"
+expected_type = "{α β γ : Type} → {n : Nat} → (α → β → γ) → Sandbox.MyVec α n → Sandbox.MyVec β n → Sandbox.MyVec γ n"
+forbid_tactics = true
+allowed_axioms = ["propext"]
+hints = [
+  "Match on both vectors simultaneously: `| MyVec.nil, MyVec.nil => ...` and `| MyVec.cons a as, MyVec.cons b bs => ...`.",
+  "The mixed cases (`nil`/`cons` and `cons`/`nil`) are impossible because both share the index `n`!"
+]
+reference_solution = """
+namespace Sandbox
+
+inductive MyVec (α : Type) : Nat → Type where
+  | nil  : MyVec α 0
+  | cons : {n : Nat} → α → MyVec α n → MyVec α (n + 1)
+
+def MyVec.zipWith {α β γ : Type} {n : Nat}
+    (f : α → β → γ) : MyVec α n → MyVec β n → MyVec γ n
+  | MyVec.nil, MyVec.nil => MyVec.nil
+  | MyVec.cons a as, MyVec.cons b bs => MyVec.cons (f a b) (MyVec.zipWith f as bs)
+
+end Sandbox
+"""
+explanation = "Sharing index `n` between both inputs makes unequal lengths statically impossible—a hallmark of dependent type theory."

@@ -1,0 +1,526 @@
+[stage]
+id = "S5"
+number = 5
+title = "Inductive Types, Eliminators & Recursion"
+summary = "How inductive declarations generate .rec eliminators, structural recursion, term-mode induction, and inductive predicates."
+
+[[nodes]]
+id = "S5.1"
+title = "Anatomy of `inductive` & Generated `.rec`"
+prereqs = ["S2.4", "S4.2"]
+primer = """
+Every `inductive T` adds three primitives to Lean's kernel: the type former `T`, its constructors, and ONE eliminator `T.rec`.
+`T.rec` takes: (1) a `motive : T → Sort u`, (2) one minor premise per constructor (with inductive hypotheses for recursive fields!), and (3) the major premise `t : T`.
+`match` and structural recursion are merely syntax compiled down into `.rec` calls.
+"""
+example_code = """
+#check @Bool.rec
+#check @Nat.rec
+"""
+
+[[nodes]]
+id = "S5.2"
+title = "Structural Recursion & Dependent Pattern Matching"
+prereqs = ["S5.1"]
+primer = """
+Lean's equation compiler turns recursive `def`s and `match` expressions into kernel `.rec` applications.
+For structural recursion to pass, every recursive call must apply directly to a structurally smaller constructor field (like `n` inside `n + 1`).
+In dependent `match`, the return type refines to the matched constructor in every branch.
+"""
+example_code = """
+def myLen {α : Type} : List α → Nat
+  | [] => 0
+  | _ :: xs => 1 + myLen xs
+#reduce myLen [1, 2, 3]
+"""
+
+[[nodes]]
+id = "S5.3"
+title = "Term-Mode Induction on `Nat` & `List`"
+prereqs = ["S5.2"]
+primer = """
+Under Curry-Howard, **proof by induction IS structural recursion returning a `Prop`**.
+Writing `theorem zero_add : ∀ n, 0 + n = n | 0 => rfl | n + 1 => congrArg Nat.succ (zero_add n)` literally uses the recursive call `zero_add n` as the inductive hypothesis!
+"""
+example_code = """
+theorem zero_add_demo : (n : Nat) → 0 + n = n
+  | 0 => rfl
+  | n + 1 => congrArg Nat.succ (zero_add_demo n)
+#drill_xray zero_add_demo
+"""
+
+[[nodes]]
+id = "S5.4"
+title = "Inductive Predicates & Inversion"
+prereqs = ["S5.1"]
+primer = """
+An inductive family into `Prop` (like `Even : Nat → Prop`) defines a set of inference rules.
+A proof `h : Even n` is a derivation tree built from those rules.
+Matching on `h` performs *rule inversion*: impossible constructor indices (`Even 1`) vanish via `nomatch`.
+"""
+example_code = """
+inductive DemoEven : Nat → Prop where
+  | zero : DemoEven 0
+  | step : DemoEven n → DemoEven (n + 2)
+example : DemoEven 4 := DemoEven.step (DemoEven.step DemoEven.zero)
+"""
+
+# --- S5.1 Drills ---
+
+[[drills]]
+id = "S5.1-a"
+node_id = "S5.1"
+title = "Decode `@Nat.rec`'s Signature"
+mode = "predict"
+prompt = "Inspect the type of `@Nat.rec`."
+starter_code = """
+#check @Nat.rec
+"""
+predict_question = "In `@Nat.rec : {motive : Nat → Sort u} → motive 0 → ((n : Nat) → motive n → motive (n + 1)) → (t : Nat) → motive t`, what does the `motive n` parameter in the step case represent?"
+predict_choices = [
+  "The inductive hypothesis (or recursive result) for `n`",
+  "The final target value `t`",
+  "A proof that `n > 0`",
+  "The base case `motive 0`"
+]
+predict_answer_index = 0
+reference_solution = """
+#check @Nat.rec
+"""
+explanation = "When `motive : Nat → Type`, `motive n` is the recursive value for `n` (primitive recursion). When `motive : Nat → Prop`, `motive n` is the inductive hypothesis! Same eliminator, two views."
+
+[[drills]]
+id = "S5.1-b"
+node_id = "S5.1"
+title = "Raw `@Nat.rec` Addition (No `match`, No Recursion)"
+mode = "term_forge"
+prompt = "Implement `recAdd (a b : Nat) : Nat` using ONLY `@Nat.rec` (no `match`, no self-recursion, no `+`)."
+starter_code = """
+def recAdd (a b : Nat) : Nat :=
+  sorry
+
+theorem recAdd_test : recAdd 3 4 = 7 := rfl
+"""
+verify_decl = "recAdd"
+expected_type = "Nat → Nat → Nat"
+verify_footer = """
+example : recAdd 3 4 = 7 := rfl
+example (n : Nat) : recAdd n 0 = n := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Use `@Nat.rec (fun _ => Nat) a (fun _ ih => Nat.succ ih) b`.",
+  "Notice the motive is constant `fun _ => Nat`, base case is `a`, and step case applies `Nat.succ` to `ih`."
+]
+reference_solution = """
+def recAdd (a b : Nat) : Nat :=
+  @Nat.rec (fun _ => Nat) a (fun _ ih => Nat.succ ih) b
+
+theorem recAdd_test : recAdd 3 4 = 7 := rfl
+"""
+explanation = "You just wrote primitive recursion directly with the kernel's raw `Nat.rec` eliminator—and `recAdd n 0 = n` holds by `rfl` because `Nat.rec` computes on `.zero`!"
+
+[[drills]]
+id = "S5.1-c"
+node_id = "S5.1"
+title = "Raw `@Bool.rec` Proof"
+mode = "term_forge"
+prompt = "Prove `∀ b : Bool, (! (! b)) = b` directly using `@Bool.rec` (no `match`, no tactics)."
+starter_code = """
+theorem not_not_bool : ∀ b : Bool, (! (! b)) = b :=
+  sorry
+"""
+verify_decl = "not_not_bool"
+expected_type = "∀ b : Bool, (! (! b)) = b"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "`@Bool.rec` takes `(motive := fun b => (! (! b)) = b)`, the `false` case, the `true` case, and `b`.",
+  "Both minor premises (`false` and `true`) reduce directly to `rfl`!"
+]
+reference_solution = """
+theorem not_not_bool : ∀ b : Bool, (! (! b)) = b :=
+  fun b => @Bool.rec (fun x => (! (! x)) = x) rfl rfl b
+"""
+explanation = "For a non-recursive inductive type like `Bool`, `.rec` is simply dependent case analysis with one minor premise per constructor."
+
+# --- S5.2 Drills ---
+
+[[drills]]
+id = "S5.2-a"
+node_id = "S5.2"
+title = "Build `MyNat` and `MyNat.add`"
+mode = "build_core"
+prompt = "Define `MyNat` (`zero`, `succ`) and `MyNat.add` recursing on its second argument so `MyNat.add a .zero = a` holds by `rfl`."
+starter_code = """
+namespace Sandbox
+
+inductive MyNat : Type where
+  | zero : MyNat
+  | succ : MyNat → MyNat
+
+def MyNat.add : MyNat → MyNat → MyNat
+  | a, MyNat.zero => sorry
+  | a, MyNat.succ b => sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.MyNat.add"
+expected_type = "Sandbox.MyNat → Sandbox.MyNat → Sandbox.MyNat"
+verify_footer = """
+example (a : Sandbox.MyNat) : Sandbox.MyNat.add a Sandbox.MyNat.zero = a := rfl
+example : Sandbox.MyNat.add (Sandbox.MyNat.succ .zero) (Sandbox.MyNat.succ .zero) = .succ (.succ .zero) := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Base case `| a, MyNat.zero => a`.",
+  "Step case `| a, MyNat.succ b => MyNat.succ (MyNat.add a b)`."
+]
+reference_solution = """
+namespace Sandbox
+
+inductive MyNat : Type where
+  | zero : MyNat
+  | succ : MyNat → MyNat
+
+def MyNat.add : MyNat → MyNat → MyNat
+  | a, MyNat.zero => a
+  | a, MyNat.succ b => MyNat.succ (MyNat.add a b)
+
+end Sandbox
+"""
+explanation = "This is the exact definition of `Nat.add` inside Lean 4's prelude."
+
+[[drills]]
+id = "S5.2-b"
+node_id = "S5.2"
+title = "Dependent `match` on `Option`"
+mode = "term_forge"
+prompt = "Implement `optionPayload` whose return type is `Unit` if `o = none` and `α` if `o = some _`."
+starter_code = """
+def optionPayload {α : Type} : (o : Option α) → (match o with | none => Unit | some _ => α) :=
+  sorry
+"""
+verify_decl = "optionPayload"
+expected_type = "{α : Type} → (o : Option α) → (match o with | none => Unit | some _ => α)"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Match on `o`: `| none => ()` and `| some a => a`."
+]
+reference_solution = """
+def optionPayload {α : Type} : (o : Option α) → (match o with | none => Unit | some _ => α)
+  | none => ()
+  | some a => a
+"""
+explanation = "In each branch of a dependent pattern match, the return type's `match o` reduces ι-definitionally to `Unit` or `α`."
+
+[[drills]]
+id = "S5.2-c"
+node_id = "S5.2"
+title = "Fix Non-Structural Recursion (`half`)"
+mode = "diagnose"
+prompt = "Lean rejects `half` because `n - 1` is not syntactically a structural subterm of `n + 1` (and fails structural recursion). Fix `half` using a 3-branch structural pattern (`0`, `1`, `n + 2`)."
+starter_code = """
+def half : Nat → Nat
+  | 0 => 0
+  | n + 1 => 1 + half (n - 1)
+"""
+verify_decl = "half"
+expected_type = "Nat → Nat"
+verify_footer = """
+example : half 0 = 0 := rfl
+example : half 1 = 0 := rfl
+example : half 6 = 3 := rfl
+example : half 7 = 3 := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Pattern match two constructors deep: `| 0 => 0`, `| 1 => 0`, `| n + 2 => 1 + half n`.",
+  "Note `half 1` should be `0` (`7 / 2 = 3`)."
+]
+reference_solution = """
+def half : Nat → Nat
+  | 0 => 0
+  | 1 => 0
+  | n + 2 => 1 + half n
+"""
+explanation = "Deep constructor patterns like `n + 2` (`Nat.succ (Nat.succ n)`) expose `n` as a genuine structural subterm, letting Lean compile directly to `Nat.rec` without well-founded recursion."
+
+# --- S5.3 Drills ---
+
+[[drills]]
+id = "S5.3-a"
+node_id = "S5.3"
+title = "Term-Mode Induction: `0 + n = n`"
+mode = "term_forge"
+prompt = "Prove `my_zero_add (n : Nat) : 0 + n = n` by structural recursion in raw term mode (no tactics)."
+starter_code = """
+theorem my_zero_add : (n : Nat) → 0 + n = n
+  | 0 => sorry
+  | n + 1 => sorry
+"""
+verify_decl = "my_zero_add"
+expected_type = "(n : Nat) → 0 + n = n"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Base case `0 + 0 = 0` is `rfl`.",
+  "Step case: `0 + (n + 1)` reduces to `(0 + n) + 1`, so apply `congrArg Nat.succ (my_zero_add n)`!"
+]
+reference_solution = """
+theorem my_zero_add : (n : Nat) → 0 + n = n
+  | 0 => rfl
+  | n + 1 => congrArg Nat.succ (my_zero_add n)
+"""
+explanation = "Every proof by induction is just a recursive function constructing proofs of larger cases from proofs of smaller cases."
+
+[[drills.variants]]
+label = "Renamed parameter (k)"
+replacements = [["n", "k"], ["my_zero_add", "zero_plus_left"]]
+
+[[drills]]
+id = "S5.3-b"
+node_id = "S5.3"
+title = "Term-Mode Induction: Associativity of `Nat.add`"
+mode = "term_forge"
+prompt = "Prove `(a + b) + c = a + (b + c)` by recursion on `c` in raw term mode."
+starter_code = """
+theorem my_add_assoc (a b : Nat) : (c : Nat) → (a + b) + c = a + (b + c)
+  | 0 => sorry
+  | c + 1 => sorry
+"""
+verify_decl = "my_add_assoc"
+expected_type = "(a b c : Nat) → (a + b) + c = a + (b + c)"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Why `c`? Because `Nat.add` recurses on its second argument, so `(a + b) + 0` and `a + (b + 0)` BOTH reduce to `a + b` (`rfl`)!",
+  "Step case: `congrArg Nat.succ (my_add_assoc a b c)`."
+]
+reference_solution = """
+theorem my_add_assoc (a b : Nat) : (c : Nat) → (a + b) + c = a + (b + c)
+  | 0 => rfl
+  | c + 1 => congrArg Nat.succ (my_add_assoc a b c)
+"""
+explanation = "Choosing `c` (the rightmost variable) makes both sides reduce definitionally at every step—one line, zero rewrites!"
+
+[[drills]]
+id = "S5.3-c"
+node_id = "S5.3"
+title = "Term-Mode Induction: `List.append` Associativity"
+mode = "term_forge"
+prompt = "Prove `(xs ++ ys) ++ zs = xs ++ (ys ++ zs)` by structural recursion on `xs` (no tactics)."
+starter_code = """
+theorem my_append_assoc {α : Type} :
+    (xs ys zs : List α) → (xs ++ ys) ++ zs = xs ++ (ys ++ zs)
+  | [], ys, zs => sorry
+  | x :: xs, ys, zs => sorry
+"""
+verify_decl = "my_append_assoc"
+expected_type = "{α : Type} → (xs ys zs : List α) → (xs ++ ys) ++ zs = xs ++ (ys ++ zs)"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Base case: `([] ++ ys) ++ zs` and `[] ++ (ys ++ zs)` both reduce to `ys ++ zs` (`rfl`).",
+  "Step case: apply `congrArg (x :: ·) (my_append_assoc xs ys zs)`."
+]
+reference_solution = """
+theorem my_append_assoc {α : Type} :
+    (xs ys zs : List α) → (xs ++ ys) ++ zs = xs ++ (ys ++ zs)
+  | [], ys, zs => rfl
+  | x :: xs, ys, zs => congrArg (x :: ·) (my_append_assoc xs ys zs)
+"""
+explanation = "Because `List.append` recurses on its FIRST argument, inducting on `xs` makes both cases collapse cleanly."
+
+[[drills]]
+id = "S5.3-d"
+node_id = "S5.3"
+title = "Stage 5 Capstone: `reverse` Involution in Term Mode"
+mode = "term_forge"
+capstone = true
+prompt = "Define a clean `myRev` (`[] => []`, `x :: xs => myRev xs ++ [x]`), prove helper `myRev_append`, and prove `myRev (myRev xs) = xs` purely in term mode!"
+starter_code = """
+def myRev {α : Type} : List α → List α
+  | [] => []
+  | x :: xs => myRev xs ++ [x]
+
+theorem myRev_append {α : Type} :
+    (xs ys : List α) → myRev (xs ++ ys) = myRev ys ++ myRev xs
+  | [], ys => (List.append_nil (myRev ys)).symm
+  | x :: xs, ys =>
+    Eq.trans
+      (congrArg (· ++ [x]) (myRev_append xs ys))
+      (List.append_assoc (myRev ys) (myRev xs) [x])
+
+theorem myRev_myRev {α : Type} : (xs : List α) → myRev (myRev xs) = xs
+  | [] => sorry
+  | x :: xs => sorry
+"""
+verify_decl = "myRev_myRev"
+expected_type = "{α : Type} → (xs : List α) → myRev (myRev xs) = xs"
+forbid_tactics = true
+allowed_axioms = ["propext"]
+hints = [
+  "Base case `[]`: `rfl`.",
+  "Step case: `myRev (myRev xs ++ [x]) = myRev [x] ++ myRev (myRev xs)` via `myRev_append (myRev xs) [x]`, and `myRev [x] ++ myRev (myRev xs)` reduces to `x :: myRev (myRev xs)`!",
+  "Chain with `Eq.trans (myRev_append (myRev xs) [x]) (congrArg (x :: ·) (myRev_myRev xs))`."
+]
+reference_solution = """
+def myRev {α : Type} : List α → List α
+  | [] => []
+  | x :: xs => myRev xs ++ [x]
+
+theorem myRev_append {α : Type} :
+    (xs ys : List α) → myRev (xs ++ ys) = myRev ys ++ myRev xs
+  | [], ys => (List.append_nil (myRev ys)).symm
+  | x :: xs, ys =>
+    Eq.trans
+      (congrArg (· ++ [x]) (myRev_append xs ys))
+      (List.append_assoc (myRev ys) (myRev xs) [x])
+
+theorem myRev_myRev {α : Type} : (xs : List α) → myRev (myRev xs) = xs
+  | [] => rfl
+  | x :: xs =>
+    Eq.trans (myRev_append (myRev xs) [x]) (congrArg (x :: ·) (myRev_myRev xs))
+"""
+explanation = "You just proved a classic structural-induction theorem entirely via raw proof terms—zero tactics, zero classical axioms."
+
+# --- S5.4 Drills ---
+
+[[drills]]
+id = "S5.4-a"
+node_id = "S5.4"
+title = "Inductive Predicate `Even` & Refuting `Even 1`"
+mode = "build_core"
+prompt = "Define `Even : Nat → Prop` with `zero` and `step`, prove `Even 4`, and prove `¬Even 1` via `nomatch`."
+starter_code = """
+namespace Sandbox
+
+inductive Even : Nat → Prop where
+  | zero : Even 0
+  | step : {n : Nat} → Even n → Even (n + 2)
+
+theorem even_four : Even 4 :=
+  sorry
+
+theorem not_even_one : ¬Even 1 :=
+  sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.not_even_one"
+expected_type = "¬Sandbox.Even 1"
+verify_footer = """
+example : Sandbox.Even 4 := Sandbox.even_four
+"""
+forbid_tactics = true
+allowed_axioms = ["propext"]
+hints = [
+  "`even_four` is `Even.step (Even.step Even.zero)`.",
+  "`not_even_one` is `fun h => nomatch h` because neither `0` nor `n + 2` can unify with `1`!"
+]
+reference_solution = """
+namespace Sandbox
+
+inductive Even : Nat → Prop where
+  | zero : Even 0
+  | step : {n : Nat} → Even n → Even (n + 2)
+
+theorem even_four : Even 4 :=
+  Even.step (Even.step Even.zero)
+
+theorem not_even_one : ¬Even 1 :=
+  fun h => nomatch h
+
+end Sandbox
+"""
+explanation = "Matching on `h : Even 1` asks Lean to unify `1` with `0` and `n + 2`—both fail constructor unification, so `nomatch h` closes `False` immediately."
+
+[[drills]]
+id = "S5.4-b"
+node_id = "S5.4"
+title = "Rule Induction on `Even`"
+mode = "build_core"
+prompt = "Prove `Even n → Even m → Even (n + m)` by structural recursion on the derivation `Even m`!"
+starter_code = """
+namespace Sandbox
+
+inductive Even : Nat → Prop where
+  | zero : Even 0
+  | step : {n : Nat} → Even n → Even (n + 2)
+
+theorem even_add {n : Nat} (hn : Even n) : {m : Nat} → Even m → Even (n + m)
+  | _, Even.zero => sorry
+  | _, Even.step hm => sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.even_add"
+expected_type = "{n : Nat} → Sandbox.Even n → {m : Nat} → Sandbox.Even m → Sandbox.Even (n + m)"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Why recurse on `Even m`? Because `n + 0` reduces to `n` and `n + (k + 2)` reduces to `(n + k) + 2`!",
+  "Base case: `hn`. Step case: `Even.step (even_add hn hm)`."
+]
+reference_solution = """
+namespace Sandbox
+
+inductive Even : Nat → Prop where
+  | zero : Even 0
+  | step : {n : Nat} → Even n → Even (n + 2)
+
+theorem even_add {n : Nat} (hn : Even n) : {m : Nat} → Even m → Even (n + m)
+  | _, Even.zero => hn
+  | _, Even.step hm => Even.step (even_add hn hm)
+
+end Sandbox
+"""
+explanation = "Rule induction inducts on the *proof tree* (`Even m`) rather than on `Nat`—making the proof 2 lines with zero arithmetic lemmas!"
+
+[[drills]]
+id = "S5.4-c"
+node_id = "S5.4"
+title = "Inversion on `Even (n + 2)`"
+mode = "diagnose"
+prompt = "Fix `even_pred2` proving `Even (n + 2) → Even n`. The starter code fails because `Even.zero` is listed as a reachable branch instead of relying on index unification."
+starter_code = """
+namespace Sandbox
+
+inductive Even : Nat → Prop where
+  | zero : Even 0
+  | step : {n : Nat} → Even n → Even (n + 2)
+
+theorem even_pred2 {n : Nat} (h : Even (n + 2)) : Even n :=
+  match h with
+  | Even.zero => Even.zero
+  | Even.step hm => hm
+
+end Sandbox
+"""
+verify_decl = "Sandbox.even_pred2"
+expected_type = "{n : Nat} → Sandbox.Even (n + 2) → Sandbox.Even n"
+forbid_tactics = true
+allowed_axioms = ["propext"]
+hints = [
+  "`0` can never equal `n + 2`, so `Even.zero` is an impossible branch.",
+  "Delete the `| Even.zero => ...` arm—only `| Even.step hm => hm` is needed!"
+]
+reference_solution = """
+namespace Sandbox
+
+inductive Even : Nat → Prop where
+  | zero : Even 0
+  | step : {n : Nat} → Even n → Even (n + 2)
+
+theorem even_pred2 {n : Nat} (h : Even (n + 2)) : Even n :=
+  match h with
+  | Even.step hm => hm
+
+end Sandbox
+"""
+explanation = "Because `n + 2` (`Nat.succ (Nat.succ n)`) is disjoint from `0`, Lean's dependent pattern matcher knows `Even.step` is the ONLY constructor that could have produced `Even (n + 2)`."

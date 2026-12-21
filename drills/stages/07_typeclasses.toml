@@ -1,0 +1,566 @@
+[stage]
+id = "S7"
+number = 7
+title = "Elaboration, Implicits & Typeclasses"
+summary = "Implicit arguments and unification, structures and projections, typeclass synthesis, and coercions."
+
+[[nodes]]
+id = "S7.1"
+title = "Implicit Arguments, Holes & Unification"
+prereqs = ["S3.1"]
+primer = """
+`{α : Type}` asks Lean's elaborator to infer `α` via higher-order unification from later arguments or the expected type.
+`@f` turns ALL implicit and typeclass arguments explicit; `(α := Nat)` supplies a single implicit argument by name.
+`_` inserts a metavariable hole that the elaborator must solve uniquely.
+"""
+example_code = """
+def idImp {α : Type} (x : α) : α := x
+#check idImp 42
+#check @idImp Nat 42
+"""
+
+[[nodes]]
+id = "S7.2"
+title = "Structures, Projections & Inheritance"
+prereqs = ["S5.1"]
+primer = """
+A `structure` is syntactic sugar for a single-constructor `inductive` type with auto-generated field projections (`p.x`).
+Construct values with `{ x := 1, y := 2 }` or anonymous `⟨1, 2⟩`.
+`structure B extends A` embeds `A` as a parent field and automatically lifts `A`'s projections onto `B`.
+"""
+example_code = """
+structure Pt where
+  x : Nat
+  y : Nat
+def origin : Pt := ⟨0, 0⟩
+#reduce origin.x
+"""
+
+[[nodes]]
+id = "S7.3"
+title = "Typeclasses & Instance Synthesis"
+prereqs = ["S7.1", "S7.2"]
+primer = """
+`class C (α : Type)` declares a structure whose values Lean searches for automatically whenever a function asks for `[C α]`.
+`instance : C Nat` registers a value in the typeclass table; Lean synthesizes compound instances recursively (e.g. `[C α] → [C β] → C (α × β)`).
+Unlike `{α}` (unification), `[C α]` is filled by tabled search over registered instances.
+"""
+example_code = """
+class HasZero (α : Type) where
+  zero : α
+instance : HasZero Nat where
+  zero := 0
+#reduce (HasZero.zero : Nat)
+"""
+
+[[nodes]]
+id = "S7.4"
+title = "Coercions & Casts"
+prereqs = ["S7.3"]
+primer = """
+`instance : Coe α β` tells the elaborator to silently insert `Coe.coe` (printed as `↑x`) when an `α` appears where a `β` is expected.
+Coercions are great ergonomics, but `↑(a + b)` and `(↑a) + (↑b)` are NOT definitionally equal—inspect Term X-Ray (`pp.explicit`) whenever `rw` or `rfl` mysteriously fails on mixed numeric types!
+"""
+example_code = """
+def asInt (n : Nat) : Int := n
+#drill_xray asInt
+"""
+
+# --- S7.1 Drills ---
+
+[[drills]]
+id = "S7.1-a"
+node_id = "S7.1"
+title = "Implicit Polymorphic Composition"
+mode = "term_forge"
+prompt = "Write `compImp` with implicit `{α β γ : Type}` and verify it works both implicitly and via `@compImp`."
+starter_code = """
+def compImp {α β γ : Type} (g : β → γ) (f : α → β) (x : α) : γ :=
+  sorry
+
+theorem compImp_test : compImp (· + 1) (· * 2) 5 = 11 := rfl
+"""
+verify_decl = "compImp"
+expected_type = "{α β γ : Type} → (β → γ) → (α → β) → α → γ"
+verify_footer = """
+example : @compImp Nat Nat Nat (· + 1) (· * 2) 5 = 11 := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Simply return `g (f x)`."
+]
+reference_solution = """
+def compImp {α β γ : Type} (g : β → γ) (f : α → β) (x : α) : γ :=
+  g (f x)
+
+theorem compImp_test : compImp (· + 1) (· * 2) 5 = 11 := rfl
+"""
+explanation = "Check Term X-Ray (explicit view): Lean solved `{α := Nat, β := Nat, γ := Nat}` automatically via unification."
+
+[[drills]]
+id = "S7.1-b"
+node_id = "S7.1"
+title = "Fix the Unsolved Metavariable (`[] = []`)"
+mode = "diagnose"
+prompt = "Lean rejects `empty_eq` because the element type `?m` of `[]` cannot be inferred from `[] = []` alone. Fix it with an explicit type ascription."
+starter_code = """
+theorem empty_eq : ([] = []) := rfl
+"""
+verify_decl = "empty_eq"
+expected_type = "([] : List Nat) = []"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Supply the type `List Nat` on one side: `([] : List Nat) = []` (the other side is then inferred by unification!)."
+]
+reference_solution = """
+theorem empty_eq : ([] : List Nat) = [] := rfl
+"""
+explanation = "When Lean reports `don't know how to synthesize implicit argument` or `typeclass / metavariable` on `[]`, unification ran out of constraints—give one type ascription."
+
+[[drills]]
+id = "S7.1-c"
+node_id = "S7.1"
+title = "Strict Implicit `{{α}}` vs. Eager Implicit `{α}`"
+mode = "predict"
+prompt = "Consider `def f1 {α : Type} (x : α) := x` vs `def f2 {{α : Type}} (x : α) := x`."
+starter_code = """
+def f1 {α : Type} (x : α) := x
+def f2 {{α : Type}} (x : α) := x
+#check f1
+#check f2
+"""
+predict_question = "When you write `#check f1` vs `#check f2` (with NO argument `x` supplied yet), what is the difference?"
+predict_choices = [
+  "`f1` eagerly inserts a metavariable `?m.1 → ?m.1`; `f2` waits until `x` is actually applied (`{{α : Type}} → α → α`)",
+  "`f2` eagerly inserts a metavariable; `f1` waits",
+  "They behave identically in all contexts",
+  "`{{α}}` triggers typeclass search like `[α]`"
+]
+predict_answer_index = 0
+reference_solution = """
+def f1 {α : Type} (x : α) := x
+def f2 {{α : Type}} (x : α) := x
+#check f1
+#check f2
+"""
+explanation = "Strict implicits `{{α}}` are only inserted when subsequent explicit arguments appear—critical when passing polymorphic functions as higher-order arguments!"
+
+# --- S7.2 Drills ---
+
+[[drills]]
+id = "S7.2-a"
+node_id = "S7.2"
+title = "Structure Inheritance (`extends`) & Equality"
+mode = "build_core"
+prompt = "Define `structure Point2D` (`x y : Nat`) and `structure Point3D extends Point2D` (`z : Nat`), then prove two `Point2D` values with equal `x` and `y` are equal."
+starter_code = """
+namespace Sandbox
+
+structure Point2D where
+  x : Nat
+  y : Nat
+
+structure Point3D extends Point2D where
+  z : Nat
+
+theorem Point2D.ext {p q : Point2D} (hx : p.x = q.x) (hy : p.y = q.y) : p = q :=
+  sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.Point2D.ext"
+expected_type = "{p q : Sandbox.Point2D} → p.x = q.x → p.y = q.y → p = q"
+verify_footer = """
+example : (Sandbox.Point3D.mk { x := 1, y := 2 } 3).x = 1 := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Match on `p` and `q`: `match p, q, hx, hy with | ⟨_, _⟩, ⟨_, _⟩, rfl, rfl => rfl`!"
+]
+reference_solution = """
+namespace Sandbox
+
+structure Point2D where
+  x : Nat
+  y : Nat
+
+structure Point3D extends Point2D where
+  z : Nat
+
+theorem Point2D.ext {p q : Point2D} (hx : p.x = q.x) (hy : p.y = q.y) : p = q :=
+  match p, q, hx, hy with
+  | ⟨_, _⟩, ⟨_, _⟩, rfl, rfl => rfl
+
+end Sandbox
+"""
+explanation = "Matching on both constructors exposes the raw fields, and matching `hx, hy` against `rfl` collapses both structures identically."
+
+[[drills]]
+id = "S7.2-b"
+node_id = "S7.2"
+title = "Dependent Structure (`Bounded n`) Extensionality"
+mode = "build_core"
+prompt = "Define `Bounded (n : Nat)` holding `val : Nat` and `isLt : val < n`, and prove `Bounded.ext : a.val = b.val → a = b` (notice proof irrelevance handles the `isLt` field for free!)."
+starter_code = """
+namespace Sandbox
+
+structure Bounded (n : Nat) where
+  val : Nat
+  isLt : val < n
+
+theorem Bounded.ext {n : Nat} {a b : Bounded n} (h : a.val = b.val) : a = b :=
+  sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.Bounded.ext"
+expected_type = "{n : Nat} → {a b : Sandbox.Bounded n} → a.val = b.val → a = b"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Match `a, b, h` as `| ⟨_, _⟩, ⟨_, _⟩, rfl => rfl`!",
+  "Once `a.val` and `b.val` unify via `rfl`, the two `isLt` proofs have the SAME `Prop` type and are definitionally equal by proof irrelevance!"
+]
+reference_solution = """
+namespace Sandbox
+
+structure Bounded (n : Nat) where
+  val : Nat
+  isLt : val < n
+
+theorem Bounded.ext {n : Nat} {a b : Sandbox.Bounded n} (h : a.val = b.val) : a = b :=
+  match a, b, h with
+  | ⟨_, _⟩, ⟨_, _⟩, rfl => rfl
+
+end Sandbox
+"""
+explanation = "Proof irrelevance makes sigma/structure subtypes (`Fin`, `Subtype`) behave like true mathematical subsets: equality depends ONLY on the `.val` field."
+
+[[drills]]
+id = "S7.2-c"
+node_id = "S7.2"
+title = "Fix Broken Field Dot Notation"
+mode = "diagnose"
+prompt = "Dot notation `p.sum` resolves to `Box.sum p`, searching inside the namespace of `p`'s type (`Box`). Fix the namespace of `sum` so `p.sum` compiles."
+starter_code = """
+structure Box where
+  a : Nat
+  b : Nat
+
+def sum (p : Box) : Nat := p.a + p.b
+
+theorem box_sum_demo : (Box.mk 2 3).sum = 5 := rfl
+"""
+verify_decl = "box_sum_demo"
+expected_type = "(Box.mk 2 3).sum = 5"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "`p.sum` looks for `Box.sum`, not top-level `sum`!",
+  "Rename `def sum` to `def Box.sum`."
+]
+reference_solution = """
+structure Box where
+  a : Nat
+  b : Nat
+
+def Box.sum (p : Box) : Nat := p.a + p.b
+
+theorem box_sum_demo : (Box.mk 2 3).sum = 5 := rfl
+"""
+explanation = "Generalized field notation `x.f` isn't OOP magic—Lean simply looks up `T.f` where `T` is the head constant of `x`'s type and passes `x` as the first argument of type `T`."
+
+# --- S7.3 Drills ---
+
+[[drills]]
+id = "S7.3-a"
+node_id = "S7.3"
+title = "Build a `MyMonoid` Typeclass & Instances"
+mode = "build_core"
+prompt = "Define `class MyMonoid (α : Type)` with `op`, `e`, and `e_op : ∀ x, op e x = x`, plus instances for `Nat` (`+`, `0`) and `List α` (`++`, `[]`)."
+starter_code = """
+namespace Sandbox
+
+class MyMonoid (α : Type) where
+  op : α → α → α
+  e : α
+  e_op : ∀ x, op e x = x
+
+instance : MyMonoid Nat where
+  op := Nat.add
+  e := 0
+  e_op := sorry
+
+instance {α : Type} : MyMonoid (List α) where
+  op := List.append
+  e := []
+  e_op := sorry
+
+def combine3 {α : Type} [MyMonoid α] (a b c : α) : α :=
+  MyMonoid.op a (MyMonoid.op b c)
+
+end Sandbox
+"""
+verify_decl = "Sandbox.combine3"
+expected_type = "{α : Type} → [Sandbox.MyMonoid α] → α → α → α → α"
+verify_footer = """
+example : Sandbox.combine3 (1 : Nat) 2 3 = 6 := rfl
+example : Sandbox.combine3 [1] [2] [3] = [1, 2, 3] := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "For `Nat`, `e_op` needs `∀ x, 0 + x = x`, which is `Nat.zero_add`.",
+  "For `List α`, `[] ++ x = x` holds by `fun _ => rfl`!"
+]
+reference_solution = """
+namespace Sandbox
+
+class MyMonoid (α : Type) where
+  op : α → α → α
+  e : α
+  e_op : ∀ x, op e x = x
+
+instance : MyMonoid Nat where
+  op := Nat.add
+  e := 0
+  e_op := Nat.zero_add
+
+instance {α : Type} : MyMonoid (List α) where
+  op := List.append
+  e := []
+  e_op := fun _ => rfl
+
+def combine3 {α : Type} [MyMonoid α] (a b c : α) : α :=
+  MyMonoid.op a (MyMonoid.op b c)
+
+end Sandbox
+"""
+explanation = "Typeclasses bundle both operations AND their equational laws (`e_op`) into a single synthesized record—this is how Mathlib's entire algebraic hierarchy works."
+
+[[drills]]
+id = "S7.3-b"
+node_id = "S7.3"
+title = "Generic Proof Over Any `MyMonoid`"
+mode = "build_core"
+prompt = "Prove `foldM (xs ++ ys) = op (foldM xs) (foldM ys)` once generically for ANY `[MyMonoid α]`!"
+starter_code = """
+namespace Sandbox
+
+class MyMonoid (α : Type) where
+  op : α → α → α
+  e : α
+  op_assoc : ∀ a b c, op (op a b) c = op a (op b c)
+  e_op : ∀ x, op e x = x
+
+def foldM {α : Type} [MyMonoid α] : List α → α
+  | [] => MyMonoid.e
+  | x :: xs => MyMonoid.op x (foldM xs)
+
+theorem foldM_append {α : Type} [MyMonoid α] (xs ys : List α) :
+    foldM (xs ++ ys) = MyMonoid.op (foldM xs) (foldM ys) := by
+  sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.foldM_append"
+expected_type = "{α : Type} → [Sandbox.MyMonoid α] → (xs ys : List α) → Sandbox.foldM (xs ++ ys) = Sandbox.MyMonoid.op (Sandbox.foldM xs) (Sandbox.foldM ys)"
+forbid_tactics = false
+allowed_axioms = ["propext"]
+hints = [
+  "Run `induction xs with | nil => ... | cons x xs ih => ...`.",
+  "Base case: `simp [foldM, MyMonoid.e_op]`.",
+  "Step case: `simp [foldM, ih, MyMonoid.op_assoc]`."
+]
+reference_solution = """
+namespace Sandbox
+
+class MyMonoid (α : Type) where
+  op : α → α → α
+  e : α
+  op_assoc : ∀ a b c, op (op a b) c = op a (op b c)
+  e_op : ∀ x, op e x = x
+
+def foldM {α : Type} [MyMonoid α] : List α → α
+  | [] => MyMonoid.e
+  | x :: xs => MyMonoid.op x (foldM xs)
+
+theorem foldM_append {α : Type} [MyMonoid α] (xs ys : List α) :
+    foldM (xs ++ ys) = MyMonoid.op (foldM xs) (foldM ys) := by
+  induction xs with
+  | nil => simp [foldM, MyMonoid.e_op]
+  | cons x xs ih => simp [foldM, ih, MyMonoid.op_assoc]
+
+end Sandbox
+"""
+explanation = "Prove once against the typeclass interface, get the theorem automatically for `Nat`, `List`, matrices, permutations, and every future instance."
+
+[[drills]]
+id = "S7.3-c"
+node_id = "S7.3"
+title = "Fix Failed Typeclass Synthesis"
+mode = "diagnose"
+prompt = "`addTwice` fails because Lean cannot synthesize `Add α` for an arbitrary type `α`. Add the missing typeclass binder `[Add α]`."
+starter_code = """
+def addTwice {α : Type} (x : α) : α :=
+  x + x
+"""
+verify_decl = "addTwice"
+expected_type = "{α : Type} → [Add α] → α → α"
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "`x + x` desugars to `HAdd.hAdd x x`, which synthesizes from `[Add α]`.",
+  "Add `[Add α]` after `{α : Type}`."
+]
+reference_solution = """
+def addTwice {α : Type} [Add α] (x : α) : α :=
+  x + x
+"""
+explanation = "Whenever Lean reports `failed to synthesize HAdd α α ...`, a missing `[Add α]` constraint on the declaration is usually the cause."
+
+# --- S7.4 Drills ---
+
+[[drills]]
+id = "S7.4-a"
+node_id = "S7.4"
+title = "Custom `Coe` Instance & X-Ray"
+mode = "build_core"
+prompt = "Implement `instance : Coe Bool Nat` (`false => 0`, `true => 1`) and use it cleanly in `boolSum` without writing explicit conversions. Inspect Term X-Ray to see the inserted `Coe.coe`!"
+starter_code = """
+namespace Sandbox
+
+instance : Coe Bool Nat where
+  coe b := sorry
+
+def boolSum (a b : Bool) : Nat := (a : Nat) + (b : Nat)
+
+end Sandbox
+"""
+verify_decl = "Sandbox.boolSum"
+expected_type = "Bool → Bool → Nat"
+verify_footer = """
+example : Sandbox.boolSum true true = 2 := rfl
+example : Sandbox.boolSum false true = 1 := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Write `if b then 1 else 0`."
+]
+reference_solution = """
+namespace Sandbox
+
+instance : Coe Bool Nat where
+  coe b := if b then 1 else 0
+
+def boolSum (a b : Bool) : Nat := (a : Nat) + (b : Nat)
+
+end Sandbox
+"""
+explanation = "Look at Term X-Ray (explicit view): Lean silently inserted `@Coe.coe Bool Nat ...` around `a` and `b` during elaboration."
+
+[[drills]]
+id = "S7.4-b"
+node_id = "S7.4"
+title = "Fix the `Nat` → `Int` Coercion Mismatch"
+mode = "diagnose"
+prompt = "`((a + b : Nat) : Int) = (a : Int) + (b : Int)` fails `rfl` because `Int.ofNat (a + b)` does not reduce to `Int.ofNat a + Int.ofNat b`! Fix it using `Int.natCast_add`."
+starter_code = """
+theorem cast_add_int (a b : Nat) : ((a + b : Nat) : Int) = (a : Int) + (b : Int) :=
+  rfl
+"""
+verify_decl = "cast_add_int"
+expected_type = "(a b : Nat) → ((a + b : Nat) : Int) = (a : Int) + (b : Int)"
+forbid_tactics = false
+allowed_axioms = []
+hints = [
+  "Use `Int.natCast_add a b` directly (it is the exact theorem equating the two coerced forms!)."
+]
+reference_solution = """
+theorem cast_add_int (a b : Nat) : ((a + b : Nat) : Int) = (a : Int) + (b : Int) :=
+  Int.natCast_add a b
+"""
+explanation = "Coercions are ordinary functions (`Int.ofNat`), so pushing them across operators (`+`, `*`) requires homomorphism lemmas like `Int.natCast_add`, never `rfl`."
+
+[[drills]]
+id = "S7.4-c"
+node_id = "S7.4"
+title = "Stage 7 Capstone: Recursive Product `MyMonoid` Synthesis"
+mode = "build_core"
+capstone = true
+prompt = "Implement a recursive product instance `instance [MyMonoid α] [MyMonoid β] : MyMonoid (α × β)` so Lean automatically synthesizes `MyMonoid (Nat × List Bool)`!"
+starter_code = """
+namespace Sandbox
+
+class MyMonoid (α : Type) where
+  op : α → α → α
+  e : α
+  e_op : ∀ x, op e x = x
+
+instance : MyMonoid Nat where
+  op := Nat.add
+  e := 0
+  e_op := Nat.zero_add
+
+instance {α : Type} : MyMonoid (List α) where
+  op := List.append
+  e := []
+  e_op := fun _ => rfl
+
+instance {α β : Type} [MyMonoid α] [MyMonoid β] : MyMonoid (α × β) where
+  op p q := sorry
+  e := sorry
+  e_op := sorry
+
+def pairTest : Nat × List Bool :=
+  MyMonoid.op (2, [true]) (3, [false])
+
+end Sandbox
+"""
+verify_decl = "Sandbox.pairTest"
+expected_type = "Nat × List Bool"
+verify_footer = """
+example : Sandbox.pairTest = (5, [true, false]) := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "`op p q := (MyMonoid.op p.1 q.1, MyMonoid.op p.2 q.2)` and `e := (MyMonoid.e, MyMonoid.e)`.",
+  "For `e_op`, take `fun ⟨a, b⟩ => Prod.ext (MyMonoid.e_op a) (MyMonoid.e_op b)` (or `congrArg₂ Prod.mk (MyMonoid.e_op a) (MyMonoid.e_op b)`!)."
+]
+reference_solution = """
+namespace Sandbox
+
+class MyMonoid (α : Type) where
+  op : α → α → α
+  e : α
+  e_op : ∀ x, op e x = x
+
+instance : MyMonoid Nat where
+  op := Nat.add
+  e := 0
+  e_op := Nat.zero_add
+
+instance {α : Type} : MyMonoid (List α) where
+  op := List.append
+  e := []
+  e_op := fun _ => rfl
+
+instance {α β : Type} [MyMonoid α] [MyMonoid β] : MyMonoid (α × β) where
+  op p q := (MyMonoid.op p.1 q.1, MyMonoid.op p.2 q.2)
+  e := (MyMonoid.e, MyMonoid.e)
+  e_op := fun ⟨a, b⟩ =>
+    Eq.trans
+      (congrArg (fun x => (x, MyMonoid.op MyMonoid.e b)) (MyMonoid.e_op a))
+      (congrArg (fun y => (a, y)) (MyMonoid.e_op b))
+
+def pairTest : Nat × List Bool :=
+  MyMonoid.op (2, [true]) (3, [false])
+
+end Sandbox
+"""
+explanation = "Notice how Lean synthesized `MyMonoid (Nat × List Bool)` by recursively chaining your product instance with the `Nat` and `List` instances!"

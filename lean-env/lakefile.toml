@@ -1,0 +1,6 @@
+name = "LeanForge"
+version = "0.1.0"
+defaultTargets = ["LeanForge"]
+
+[[lean_lib]]
+name = "LeanForge"

@@ -32,8 +32,8 @@ Disjunction `P ∨ Q` is a tagged sum: build with `Or.inl hp` or `Or.inr hq`.
 Eliminate `h : P ∨ Q` with `Or.elim h (fun hp => ...) (fun hq => ...)` or `match h with | Or.inl hp => ... | Or.inr hq => ...`.
 """
 example_code = """
-theorem and_swap (P Q : Prop) (h : P ∧ Q) : Q ∧ P := And.intro h.2 h.1
-#drill_xray and_swap
+theorem and_dup (P : Prop) (hp : P) : P ∧ P := And.intro hp hp
+#drill_xray and_dup
 """
 
 [[nodes]]

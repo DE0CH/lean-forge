@@ -35,12 +35,25 @@ export interface NodeView {
   prereqs: string[]
   primer: string
   example_code: string
+  has_lesson: boolean
+  lesson_read: boolean
   status: NodeStatus
   stability: number
   retrievability: number
   reps: number
   lapses: number
   due_at: string | null
+  drills: DrillSummary[]
+}
+
+export interface NodeDetailResponse {
+  node: ConceptNode
+  stage: StageMeta
+  lesson_read: boolean
+  status: NodeStatus
+  stability: number
+  retrievability: number
+  reps: number
   drills: DrillSummary[]
 }
 
@@ -90,6 +103,7 @@ export interface ConceptNode {
   prereqs: string[]
   primer: string
   example_code: string
+  lesson?: string | null
 }
 
 export interface Drill {

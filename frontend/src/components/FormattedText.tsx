@@ -9,8 +9,8 @@ interface FormattedTextProps {
  * without pulling in a full markdown parser.
  */
 export function FormattedText({ text }: FormattedTextProps) {
-  const parts: Array<{ kind: 'text' | 'code' | 'bold'; value: string }> = []
-  const tokenRe = /`([^`\n]+)`|\*\*([^*\n]+)\*\*/g
+  const parts: Array<{ kind: 'text' | 'code' | 'bold' | 'italic'; value: string }> = []
+  const tokenRe = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*/g
   let lastIndex = 0
   let match: RegExpExecArray | null
 
@@ -22,6 +22,8 @@ export function FormattedText({ text }: FormattedTextProps) {
       parts.push({ kind: 'code', value: match[1] })
     } else if (match[2] !== undefined) {
       parts.push({ kind: 'bold', value: match[2] })
+    } else if (match[3] !== undefined) {
+      parts.push({ kind: 'italic', value: match[3] })
     }
     lastIndex = tokenRe.lastIndex
   }
@@ -45,6 +47,13 @@ export function FormattedText({ text }: FormattedTextProps) {
             <strong key={idx}>
               <FormattedText text={part.value} />
             </strong>
+          )
+        }
+        if (part.kind === 'italic') {
+          return (
+            <em key={idx}>
+              <FormattedText text={part.value} />
+            </em>
           )
         }
         return <Fragment key={idx}>{part.value}</Fragment>

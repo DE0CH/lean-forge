@@ -35,6 +35,8 @@ pub struct ConceptNode {
     pub prereqs: Vec<String>,
     pub primer: String,
     pub example_code: String,
+    #[serde(default)]
+    pub lesson: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -124,6 +126,8 @@ impl DrillBank {
         let mut nodes = Vec::new();
         let mut drills = Vec::new();
 
+        let lessons_dir = dir.join("lessons");
+
         for path in entries {
             let raw = std::fs::read_to_string(&path)
                 .with_context(|| format!("reading {}", path.display()))?;
@@ -132,6 +136,19 @@ impl DrillBank {
             let stage_id = parsed.stage.id.clone();
             stages.push(parsed.stage);
             for rn in parsed.nodes {
+                let lesson_path = lessons_dir.join(format!("{}.md", rn.id));
+                let lesson = if lesson_path.exists() {
+                    let md = std::fs::read_to_string(&lesson_path)
+                        .with_context(|| format!("reading lesson {}", lesson_path.display()))?;
+                    let trimmed = md.trim().to_string();
+                    if trimmed.is_empty() {
+                        None
+                    } else {
+                        Some(trimmed)
+                    }
+                } else {
+                    None
+                };
                 nodes.push(ConceptNode {
                     id: rn.id,
                     stage_id: stage_id.clone(),
@@ -139,6 +156,7 @@ impl DrillBank {
                     prereqs: rn.prereqs,
                     primer: rn.primer.trim().to_string(),
                     example_code: rn.example_code.trim().to_string(),
+                    lesson,
                 });
             }
             drills.extend(parsed.drills);
@@ -470,6 +488,17 @@ mod tests {
         let bank = DrillBank::load_from_dir(Path::new("../drills")).expect("load drill bank");
         assert_eq!(bank.stages[0].id, "S0");
         assert_eq!(bank.nodes[0].id, "S0.1");
+        for node in bank
+            .nodes
+            .iter()
+            .filter(|n| matches!(n.stage_id.as_str(), "S0" | "S1" | "S2" | "S3"))
+        {
+            let lesson = node
+                .lesson
+                .as_deref()
+                .unwrap_or_else(|| panic!("expected lesson for {}", node.id));
+            assert!(lesson.len() > 200, "lesson for {} is too short", node.id);
+        }
         let plan = plan_session(&bank, &HashMap::new(), &HashMap::new(), Utc::now(), 8);
         assert!(!plan.is_empty());
         assert!(plan.iter().all(|item| item.node_id == "S0.1"));

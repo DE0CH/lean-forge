@@ -364,7 +364,7 @@ node_id = "S1.4"
 title = "Stage 1 Capstone: Fix the Stuck `rfl`"
 mode = "diagnose"
 capstone = true
-prompt = "This proof tries to use `rfl` on `0 + n = n`, which is stuck! Fix `defeq_right_zero` so it proves `n + 0 = n` (Wait: keep the theorem proving `n + 0 = n` by `rfl`, AND fix `add_succ_defeq` proving `a + (b + 1) = (a + b) + 1` by `rfl`)."
+prompt = "This proof tries to use `rfl` on `(a + 1) + b = (a + b) + 1`, which gets stuck because `Nat.add` pattern-matches on its second argument (`b`). Fix the left-hand side to `a + (b + 1)` so `rfl` succeeds by pure ι-reduction."
 starter_code = """
 theorem add_succ_defeq (a b : Nat) : (a + 1) + b = (a + b) + 1 :=
   rfl

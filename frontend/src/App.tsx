@@ -4,6 +4,7 @@ import type { CurriculumResponse, SessionItem, SessionResponse } from './types'
 import { DagMap } from './components/DagMap'
 import { Workspace } from './components/Workspace'
 import { Playground } from './components/Playground'
+import { LessonView } from './components/LessonView'
 import { FormattedText } from './components/FormattedText'
 import { IconMoon, IconPlay, IconRefresh, IconSun } from './components/Icons'
 
@@ -37,6 +38,14 @@ export function App() {
     variantIndex: number
     sessionIdx?: number
   } | null>(null)
+  const [activeLesson, setActiveLesson] = useState<{
+    nodeId: string
+    nextDrill?: {
+      drillId: string
+      variantIndex: number
+      sessionIdx?: number
+    }
+  } | null>(null)
   const [playgroundCode, setPlaygroundCode] = useState<string | undefined>(undefined)
 
   useEffect(() => {
@@ -59,9 +68,25 @@ export function App() {
     void reloadData()
   }, [reloadData])
 
+  const nodeMap = new Map(curriculum?.nodes.map((n) => [n.id, n]) ?? [])
+
   const openSessionItem = (idx: number) => {
     if (!session || !session.items[idx]) return
     const item = session.items[idx]
+    const node = nodeMap.get(item.node_id)
+    if (item.kind === 'frontier' && node?.has_lesson && !node.lesson_read && node.reps === 0) {
+      setActiveDrill(null)
+      setActiveLesson({
+        nodeId: item.node_id,
+        nextDrill: {
+          drillId: item.drill_id,
+          variantIndex: item.variant_index,
+          sessionIdx: idx,
+        },
+      })
+      return
+    }
+    setActiveLesson(null)
     setActiveDrill({
       drillId: item.drill_id,
       variantIndex: item.variant_index,
@@ -75,6 +100,24 @@ export function App() {
       const nextIdx = activeDrill.sessionIdx + 1
       if (nextIdx < session.items.length) {
         const next = session.items[nextIdx]
+        const nextNode = nodeMap.get(next.node_id)
+        if (
+          next.kind === 'frontier' &&
+          nextNode?.has_lesson &&
+          !nextNode.lesson_read &&
+          nextNode.reps === 0
+        ) {
+          setActiveDrill(null)
+          setActiveLesson({
+            nodeId: next.node_id,
+            nextDrill: {
+              drillId: next.drill_id,
+              variantIndex: next.variant_index,
+              sessionIdx: nextIdx,
+            },
+          })
+          return
+        }
         setActiveDrill({
           drillId: next.drill_id,
           variantIndex: next.variant_index,
@@ -93,6 +136,8 @@ export function App() {
     }
   }
 
+  const inOverlay = Boolean(activeDrill || activeLesson)
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -103,6 +148,7 @@ export function App() {
               className="brand-btn"
               onClick={() => {
                 setActiveDrill(null)
+                setActiveLesson(null)
                 setTab('session')
               }}
             >
@@ -112,9 +158,10 @@ export function App() {
             <nav className="nav-tabs" aria-label="Primary sections">
               <button
                 type="button"
-                className={`nav-tab ${!activeDrill && tab === 'session' ? 'nav-tab-active' : ''}`}
+                className={`nav-tab ${!inOverlay && tab === 'session' ? 'nav-tab-active' : ''}`}
                 onClick={() => {
                   setActiveDrill(null)
+                  setActiveLesson(null)
                   setTab('session')
                 }}
               >
@@ -122,9 +169,10 @@ export function App() {
               </button>
               <button
                 type="button"
-                className={`nav-tab ${!activeDrill && tab === 'dag' ? 'nav-tab-active' : ''}`}
+                className={`nav-tab ${!inOverlay && tab === 'dag' ? 'nav-tab-active' : ''}`}
                 onClick={() => {
                   setActiveDrill(null)
+                  setActiveLesson(null)
                   setTab('dag')
                 }}
               >
@@ -132,9 +180,10 @@ export function App() {
               </button>
               <button
                 type="button"
-                className={`nav-tab ${!activeDrill && tab === 'playground' ? 'nav-tab-active' : ''}`}
+                className={`nav-tab ${!inOverlay && tab === 'playground' ? 'nav-tab-active' : ''}`}
                 onClick={() => {
                   setActiveDrill(null)
+                  setActiveLesson(null)
                   setTab('playground')
                 }}
               >
@@ -173,7 +222,30 @@ export function App() {
           </div>
         )}
 
-        {activeDrill ? (
+        {activeLesson ? (
+          <LessonView
+            nodeId={activeLesson.nodeId}
+            nextDrill={activeLesson.nextDrill}
+            onBack={() => {
+              const returnDrill = activeLesson.nextDrill
+              setActiveLesson(null)
+              if (returnDrill && !activeDrill) {
+                void reloadData()
+              }
+            }}
+            onStartDrill={(drillId, variantIndex, sessionIdx) => {
+              setActiveLesson(null)
+              setActiveDrill({ drillId, variantIndex, sessionIdx })
+            }}
+            onOpenPlayground={(src) => {
+              setPlaygroundCode(src)
+              setActiveLesson(null)
+              setActiveDrill(null)
+              setTab('playground')
+            }}
+            onLessonRead={() => void reloadData()}
+          />
+        ) : activeDrill ? (
           <Workspace
             drillId={activeDrill.drillId}
             variantIndex={activeDrill.variantIndex}
@@ -195,6 +267,12 @@ export function App() {
               setPlaygroundCode(src)
               setActiveDrill(null)
               setTab('playground')
+            }}
+            onOpenLesson={(nodeId) => {
+              setActiveLesson({
+                nodeId,
+                nextDrill: activeDrill,
+              })
             }}
           />
         ) : tab === 'session' ? (
@@ -257,6 +335,10 @@ export function App() {
                 <ul className="session-list">
                   {session.items.map((item, idx) => {
                     const info = drillTitleMap.get(item.drill_id)
+                    const node = nodeMap.get(item.node_id)
+                    const needsLesson =
+                      item.kind === 'frontier' &&
+                      Boolean(node?.has_lesson && !node.lesson_read && node.reps === 0)
                     return (
                       <li key={`${item.drill_id}-${idx}`} className="session-row">
                         <button
@@ -270,10 +352,12 @@ export function App() {
                             <span className="session-drill-title">
                               <FormattedText text={info?.title ?? item.drill_id} />
                             </span>
-                            <span className="session-reason">{item.reason}</span>
+                            <span className="session-reason">
+                              {needsLesson ? `Concept lesson + ${item.reason}` : item.reason}
+                            </span>
                           </span>
                           <span className={`slot-tag slot-${item.kind}`}>
-                            {slotKindLabel(item.kind)}
+                            {needsLesson ? 'Lesson + drill' : slotKindLabel(item.kind)}
                           </span>
                         </button>
                       </li>
@@ -319,6 +403,7 @@ export function App() {
           <DagMap
             curriculum={curriculum}
             onSelectDrill={(drillId, vIdx = 0) => setActiveDrill({ drillId, variantIndex: vIdx })}
+            onOpenLesson={(nodeId) => setActiveLesson({ nodeId })}
           />
         ) : (
           <Playground initialCode={playgroundCode} />

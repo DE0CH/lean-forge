@@ -26,6 +26,7 @@ interface WorkspaceProps {
   onBack: () => void
   onCompleted: (nextDrill?: boolean) => void
   onOpenPlayground: (code: string) => void
+  onOpenLesson: (nodeId: string) => void
 }
 
 export function Workspace({
@@ -35,6 +36,7 @@ export function Workspace({
   onBack,
   onCompleted,
   onOpenPlayground,
+  onOpenLesson,
 }: WorkspaceProps) {
   const [detail, setDetail] = useState<DrillDetailResponse | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -300,23 +302,32 @@ export function Workspace({
 
       {/* Main 3-region grid */}
       <div className="workspace-grid">
-        {/* Region 1: Concept & Prompt */}
+        {/* Region 1: Task, Quick Reference & Lesson Link */}
         <section className="sheet pane-brief">
           <div className="pane-header">
-            <h2 className="pane-title">Concept and prompt</h2>
-            <button
-              type="button"
-              className="text-btn"
-              onClick={() => setPrimerOpen((v) => !v)}
-            >
-              {primerOpen ? 'Hide primer' : 'Show primer'}
-            </button>
+            <h2 className="pane-title">Task & reference</h2>
+            <div className="pane-header-actions">
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => onOpenLesson(node.id)}
+              >
+                {node.lesson ? 'Open full lesson' : 'Concept overview'}
+              </button>
+              <button
+                type="button"
+                className="text-btn"
+                onClick={() => setPrimerOpen((v) => !v)}
+              >
+                {primerOpen ? 'Hide quick-ref' : 'Quick-ref'}
+              </button>
+            </div>
           </div>
 
           {primerOpen && (
             <div className="primer-block">
               <div className="primer-node-label">
-                {node.id} <FormattedText text={node.title} />
+                {node.id} <FormattedText text={node.title} /> — quick reference
               </div>
               <p className="primer-text">
                 <FormattedText text={node.primer} />

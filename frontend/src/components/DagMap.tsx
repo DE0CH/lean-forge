@@ -31,11 +31,11 @@ function statusLabel(status: NodeStatus): string {
 interface DagMapProps {
   curriculum: CurriculumResponse
   onSelectDrill: (drillId: string, variantIndex?: number) => void
+  onOpenLesson: (nodeId: string) => void
 }
 
-export function DagMap({ curriculum, onSelectDrill }: DagMapProps) {
+export function DagMap({ curriculum, onSelectDrill, onOpenLesson }: DagMapProps) {
   const [selectedStage, setSelectedStage] = useState<string>('ALL')
-  const [expandedNode, setExpandedNode] = useState<string | null>(null)
 
   const stagesToShow =
     selectedStage === 'ALL'
@@ -103,7 +103,6 @@ export function DagMap({ curriculum, onSelectDrill }: DagMapProps) {
 
             <div className="node-grid">
               {nodes.map((node) => {
-                const isExpanded = expandedNode === node.id
                 return (
                   <article key={node.id} className={`node-card node-${node.status}`}>
                     <div className="node-header">
@@ -135,21 +134,19 @@ export function DagMap({ curriculum, onSelectDrill }: DagMapProps) {
                     <div className="node-primer-toggle">
                       <button
                         type="button"
-                        className="text-btn"
-                        onClick={() => setExpandedNode(isExpanded ? null : node.id)}
+                        className="btn btn-sm"
+                        onClick={() => onOpenLesson(node.id)}
                       >
-                        {isExpanded ? 'Hide mental model' : 'Read mental model'}
+                        {node.has_lesson
+                          ? node.lesson_read
+                            ? 'Review lesson'
+                            : 'Read lesson'
+                          : 'Quick overview'}
                       </button>
+                      {node.has_lesson && node.lesson_read && (
+                        <span className="meta-label">Lesson read</span>
+                      )}
                     </div>
-
-                    {isExpanded && (
-                      <div className="node-primer-box">
-                        <p className="primer-text">
-                          <FormattedText text={node.primer} />
-                        </p>
-                        <pre className="example-pre">{node.example_code}</pre>
-                      </div>
-                    )}
 
                     <ul className="drill-list">
                       {node.drills.map((d) => (

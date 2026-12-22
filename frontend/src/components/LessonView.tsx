@@ -28,6 +28,7 @@ interface LessonViewProps {
 type MdBlock =
   | { kind: 'h2'; text: string }
   | { kind: 'h3'; text: string }
+  | { kind: 'hr' }
   | { kind: 'p'; text: string }
   | { kind: 'ul'; items: string[] }
   | { kind: 'ol'; items: string[] }
@@ -41,6 +42,7 @@ function parseLessonMarkdown(md: string): MdBlock[] {
   let i = 0
 
   const isTableSep = (line: string) => /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(line)
+  const isHr = (line: string) => /^\s*-{3,}\s*$/.test(line)
   const splitRow = (line: string) =>
     line
       .trim()
@@ -52,6 +54,13 @@ function parseLessonMarkdown(md: string): MdBlock[] {
   while (i < lines.length) {
     const line = lines[i]
     if (!line.trim()) {
+      i++
+      continue
+    }
+
+    // Horizontal rule
+    if (isHr(line)) {
+      blocks.push({ kind: 'hr' })
       i++
       continue
     }
@@ -134,6 +143,7 @@ function parseLessonMarkdown(md: string): MdBlock[] {
     while (
       i < lines.length &&
       lines[i].trim() &&
+      !isHr(lines[i]) &&
       !lines[i].startsWith('```') &&
       !lines[i].startsWith('## ') &&
       !lines[i].startsWith('### ') &&
@@ -389,6 +399,8 @@ export function LessonView({
                   <FormattedText text={b.text} />
                 </h3>
               )
+            case 'hr':
+              return <hr key={idx} className="lesson-hr" />
             case 'p':
               return (
                 <p key={idx} className="lesson-p">

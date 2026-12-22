@@ -76,6 +76,24 @@ def swapPair {α β : Type} (p : α × β) : β × α := (p.2, p.1)
 #eval swapPair (1, true)
 """
 
+[[nodes]]
+id = "S0.5"
+title = "Reading `:` Boundaries, `where`, `structure`, `inductive` & `match`"
+prereqs = ["S0.4"]
+primer = """
+- `:` ("has type") ends at `)`, `}`, `:=`, `where`, `,`, or dedent.
+- `where` opens an indented block of fields (`structure`) or `| ctor` cases (`inductive`).
+- Inside `structure ... where`, `name ::` renames the constructor (default `mk`).
+- `match x with | Ctor a => ...` branches on every constructor of an `inductive` type.
+"""
+example_code = """
+structure Box : Type where
+  pack ::
+  width  : Nat
+  height : Nat
+#eval (Box.pack 3 5).width
+"""
+
 # --- S0.1 Drills ---
 
 [[drills]]
@@ -457,3 +475,129 @@ def applyFn {α β : Type} (f : α → β) (x : α) : β :=
   f x
 """
 explanation = "You can now read every piece of a Lean function signature: implicit generics `{α β : Type}`, function arguments `(f : α → β)`, value arguments `(x : α)`, return type `: β`, and space application `f x`."
+
+# --- S0.5 Drills ---
+
+[[drills]]
+id = "S0.5-a"
+node_id = "S0.5"
+title = "Reading `structure`, `where` & `::`"
+mode = "predict"
+prompt = "Inspect the `structure` declaration below and identify what `pack ::` does and where `: Type` ends."
+starter_code = """
+structure Rect : Type where
+  pack ::
+  w : Nat
+  h : Nat
+#check Rect.pack
+"""
+predict_question = "In `structure Rect : Type where` followed by `pack ::`, what do `where` and `pack ::` mean?"
+predict_choices = [
+  "`where` ends `: Type` and opens the indented fields block; `pack ::` names the constructor `Rect.pack` (instead of default `Rect.mk`)",
+  "`where` starts a runtime loop and `pack ::` prepends `pack` to a `List`",
+  "`where` is optional commentary and `pack ::` declares a type annotation",
+  "`pack ::` makes `w` and `h` private fields"
+]
+predict_answer_index = 0
+reference_solution = """
+structure Rect : Type where
+  pack ::
+  w : Nat
+  h : Nat
+#check Rect.pack
+"""
+explanation = "In `structure Name : Sort where`, `: Sort` ends at `where`, which opens the indented block of members. Putting `pack ::` before the fields renames the auto-generated constructor from `Rect.mk` to `Rect.pack`."
+
+[[drills]]
+id = "S0.5-b"
+node_id = "S0.5"
+title = "Build a `structure` with Custom Constructor `::`"
+mode = "build_core"
+prompt = "Define `structure Point : Type where` with custom constructor `make ::` and fields `x : Nat` and `y : Nat`, then implement `sumPoint (p : Point) : Nat` returning `p.x + p.y`."
+starter_code = """
+namespace Sandbox
+
+structure Point : Type where
+  make ::
+  x : Nat
+  y : Nat
+
+def sumPoint (p : Point) : Nat :=
+  sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.sumPoint"
+expected_type = "Sandbox.Point → Nat"
+verify_footer = """
+example : Sandbox.sumPoint (Sandbox.Point.make 3 4) = 7 := rfl
+example : (Sandbox.Point.make 9 2).x = 9 := rfl
+example : (Sandbox.Point.make 9 2).y = 2 := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Access named fields on `p : Point` with dot notation: `p.x` and `p.y`.",
+  "Write `p.x + p.y`."
+]
+reference_solution = """
+namespace Sandbox
+
+structure Point : Type where
+  make ::
+  x : Nat
+  y : Nat
+
+def sumPoint (p : Point) : Nat :=
+  p.x + p.y
+
+end Sandbox
+"""
+explanation = "`make ::` creates the constructor `Point.make : Nat → Nat → Point`, and the fields `x : Nat` and `y : Nat` generate projections `p.x` and `p.y` — the exact same syntax used by `structure And` (`intro ::`, `left`, `right`)."
+
+[[drills]]
+id = "S0.5-c"
+node_id = "S0.5"
+title = "Stage 0 Capstone: `inductive` & `match`"
+mode = "build_core"
+capstone = true
+prompt = "Implement `nextLight` using `match l with` so `Light.red` becomes `Light.green` and `Light.green` becomes `Light.red`."
+starter_code = """
+namespace Sandbox
+
+inductive Light : Type where
+  | red   : Light
+  | green : Light
+
+def nextLight (l : Light) : Light :=
+  sorry
+
+end Sandbox
+"""
+verify_decl = "Sandbox.nextLight"
+expected_type = "Sandbox.Light → Sandbox.Light"
+verify_footer = """
+example : Sandbox.nextLight Sandbox.Light.red = Sandbox.Light.green := rfl
+example : Sandbox.nextLight Sandbox.Light.green = Sandbox.Light.red := rfl
+"""
+forbid_tactics = true
+allowed_axioms = []
+hints = [
+  "Branch on both constructors with `match l with` and `| Constructor => result`.",
+  "Skeleton: `match l with | Light.red => Light.green | Light.green => Light.red`"
+]
+reference_solution = """
+namespace Sandbox
+
+inductive Light : Type where
+  | red   : Light
+  | green : Light
+
+def nextLight (l : Light) : Light :=
+  match l with
+  | Light.red   => Light.green
+  | Light.green => Light.red
+
+end Sandbox
+"""
+explanation = "`inductive ... where` lists every constructor prefixed with `|`, and `match ... with | Pattern => body` branches over all constructors — the exact syntax you will use for `Or`, `Nat`, and `Vec`."

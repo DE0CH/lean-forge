@@ -7,7 +7,7 @@ summary = "Functions, currying, polymorphism, beta/delta/eta reduction, and defi
 [[nodes]]
 id = "S1.1"
 title = "Functions, Currying & Application"
-prereqs = ["S0.4"]
+prereqs = ["S0.5"]
 primer = """
 In Lean, `α → β → γ` groups right: `α → (β → γ)`.
 Every multi-argument function is a single-argument function returning another function.

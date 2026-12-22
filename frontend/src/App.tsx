@@ -5,10 +5,11 @@ import { DagMap } from './components/DagMap'
 import { Workspace } from './components/Workspace'
 import { Playground } from './components/Playground'
 import { LessonView } from './components/LessonView'
+import { SyntaxGuide } from './components/SyntaxGuide'
 import { FormattedText } from './components/FormattedText'
 import { IconMoon, IconPlay, IconRefresh, IconSun } from './components/Icons'
 
-type Tab = 'session' | 'dag' | 'playground'
+type Tab = 'session' | 'dag' | 'syntax' | 'playground'
 
 function slotKindLabel(kind: SessionItem['kind']): string {
   switch (kind) {
@@ -177,6 +178,17 @@ export function App() {
                 }}
               >
                 Concept DAG
+              </button>
+              <button
+                type="button"
+                className={`nav-tab ${!inOverlay && tab === 'syntax' ? 'nav-tab-active' : ''}`}
+                onClick={() => {
+                  setActiveDrill(null)
+                  setActiveLesson(null)
+                  setTab('syntax')
+                }}
+              >
+                Syntax
               </button>
               <button
                 type="button"
@@ -405,6 +417,8 @@ export function App() {
             onSelectDrill={(drillId, vIdx = 0) => setActiveDrill({ drillId, variantIndex: vIdx })}
             onOpenLesson={(nodeId) => setActiveLesson({ nodeId })}
           />
+        ) : tab === 'syntax' ? (
+          <SyntaxGuide />
         ) : (
           <Playground initialCode={playgroundCode} />
         )}

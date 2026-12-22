@@ -38,9 +38,17 @@ impl LeanPool {
     }
 
     pub async fn warmup_all(&self) -> Result<()> {
+        let mut handles = Vec::with_capacity(self.workers.len());
         for w in &self.workers {
-            let mut guard = w.lock().await;
-            guard.ensure_started().await?;
+            let w = Arc::clone(w);
+            handles.push(tokio::spawn(async move {
+                let mut guard = w.lock().await;
+                guard.ensure_started().await?;
+                Ok::<(), anyhow::Error>(())
+            }));
+        }
+        for h in handles {
+            h.await.context("Lean worker warmup task panicked")??;
         }
         Ok(())
     }

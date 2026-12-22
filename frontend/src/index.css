@@ -1578,3 +1578,9 @@ button:disabled {
     padding: 20px 18px;
   }
 }
+
+.lesson-hr {
+  border: none;
+  border-top: 1px solid var(--rule);
+  margin: 8px 0;
+}

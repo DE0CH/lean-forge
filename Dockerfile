@@ -11,8 +11,9 @@ RUN pnpm build
 FROM rust:1-slim-bookworm AS rust-build
 WORKDIR /src/backend
 COPY backend/Cargo.toml backend/Cargo.lock ./
+RUN mkdir -p src && echo 'fn main() {}' > src/main.rs && cargo build --release && rm -rf src
 COPY backend/src ./src
-RUN cargo build --release
+RUN touch src/main.rs && cargo build --release
 
 # --- Stage 3: Runtime with Lean 4 + Prebuilt Harness (non-root 65532, read-only rootfs safe) ---
 FROM debian:bookworm-slim AS runtime

@@ -1,11 +1,11 @@
 # Lean Forge
 
-An interactive **Lean 4 & Dependent Type Theory** trainer backed by a persistent warm `lean --server` (LSP) pool, **Term X-Ray** kernel inspection, and **FSRS-5** spaced repetition over a 40-node Concept DAG.
+An interactive **Lean 4 & Dependent Type Theory** trainer backed by a persistent warm `lean --server` (LSP) pool, **Term X-Ray** kernel inspection, and **FSRS-5** spaced repetition over a 41-node Concept DAG.
 
 ## Features
 
 - **Live Infoview & Term X-Ray (`#drill_xray`):** Every drill checks live against Lean 4 (`v4.37.1`, pure core with zero Mathlib overhead, ~50–150 ms per check). On verification, inspect both the clean elaborated proof term and the explicit kernel term (`pp.explicit`), plus a full kernel axiom audit.
-- **FSRS-5 Spaced Repetition over a Concept DAG:** 10 stages (`S0`–`S9`), 40 concept nodes, 126 drills (142 verified targets with parameterized review variants). Daily sessions automatically mix ~60% due reviews, prerequisite decay warm-ups (`R < 0.85`), and unlocked frontier drills (`S ≥ 2.0 days`).
+- **FSRS-5 Spaced Repetition over a Concept DAG:** 10 stages (`S0`–`S9`), 41 concept nodes, 129 drills (145 verified targets with parameterized review variants). Daily sessions automatically mix ~60% due reviews, prerequisite decay warm-ups (`R < 0.85`), and unlocked frontier drills (`S ≥ 2.0 days`).
 - **5 Compiler-Verified Drill Modes:**
   1. **Term Forge** — raw proof terms only (`by` tactic mode enforced off).
   2. **Term ↔ Tactic Bridge** — translate between tactics and raw proof terms with live Term X-Ray.

@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react'
-import { checkPlayground, fetchNode, markLessonRead } from '../api'
+import { checkPlayground, fetchNode, markLessonRead, unmarkLessonRead } from '../api'
 import type { CheckApiResponse, DrillMode, NodeDetailResponse } from '../types'
 import { FormattedText } from './FormattedText'
 import { IconBack, IconCheck, IconCross, IconPlay, IconStar } from './Icons'
+
+function plainHeaderLabel(s: string): string {
+  return s.replace(/[`*]/g, '').trim()
+}
 
 const MODE_LABELS: Record<DrillMode, string> = {
   term_forge: 'Term Forge',
@@ -268,11 +272,13 @@ export function LessonView({
   const [detail, setDetail] = useState<NodeDetailResponse | null>(null)
   const [loadErr, setLoadErr] = useState<string | null>(null)
   const [marking, setMarking] = useState(false)
+  const [markErr, setMarkErr] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
     setDetail(null)
     setLoadErr(null)
+    setMarkErr(null)
     fetchNode(nodeId)
       .then((res) => {
         if (active) setDetail(res)
@@ -285,16 +291,27 @@ export function LessonView({
     }
   }, [nodeId])
 
-  const handleProceed = async (targetDrillId?: string, variantIndex = 0, sessionIdx?: number) => {
+  const handleToggleRead = async () => {
+    if (!detail || marking) return
+    const nextRead = !detail.lesson_read
     setMarking(true)
+    setMarkErr(null)
     try {
-      await markLessonRead(nodeId)
+      if (nextRead) {
+        await markLessonRead(nodeId)
+      } else {
+        await unmarkLessonRead(nodeId)
+      }
+      setDetail((prev) => (prev ? { ...prev, lesson_read: nextRead } : prev))
       onLessonRead?.()
-    } catch {
-      // Proceed even if mark-read fails transiently
+    } catch (e: unknown) {
+      setMarkErr(e instanceof Error ? e.message : String(e))
     } finally {
       setMarking(false)
     }
+  }
+
+  const handleStartDrill = (targetDrillId?: string, variantIndex = 0, sessionIdx?: number) => {
     const id = targetDrillId ?? nextDrill?.drillId ?? detail?.drills[0]?.id
     if (id) {
       onStartDrill(
@@ -359,24 +376,43 @@ export function LessonView({
           </div>
         </div>
 
-        {(nextDrill || firstUnsolved) && (
+        <div className="lesson-topbar-actions">
           <button
             type="button"
-            className="btn btn-primary"
+            className={`btn btn-sm ${detail.lesson_read ? 'btn-read-done' : ''}`}
+            aria-pressed={detail.lesson_read}
             disabled={marking}
-            onClick={() =>
-              void handleProceed(
-                nextDrill?.drillId ?? firstUnsolved?.id,
-                nextDrill?.variantIndex ?? 0,
-                nextDrill?.sessionIdx,
-              )
-            }
+            title={detail.lesson_read ? 'Click to mark as unread' : 'Mark this lesson as read'}
+            onClick={() => void handleToggleRead()}
           >
-            <IconPlay size={15} />
-            <span>{nextDrill ? 'Start session drill' : 'Start drills'}</span>
+            <IconCheck size={15} />
+            <span>{detail.lesson_read ? 'Read (mark unread)' : 'Mark as read'}</span>
           </button>
-        )}
+
+          {(nextDrill || firstUnsolved) && (
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={() =>
+                handleStartDrill(
+                  nextDrill?.drillId ?? firstUnsolved?.id,
+                  nextDrill?.variantIndex ?? 0,
+                  nextDrill?.sessionIdx,
+                )
+              }
+            >
+              <IconPlay size={15} />
+              <span>{nextDrill ? 'Go to session drill' : 'Go to drills'}</span>
+            </button>
+          )}
+        </div>
       </div>
+
+      {markErr && (
+        <div className="sheet error-banner">
+          <span>Failed to update read status: {markErr}</span>
+        </div>
+      )}
 
       <article className="sheet lesson-article">
         {!node.lesson && (
@@ -454,7 +490,7 @@ export function LessonView({
                       {b.rows.map((row, ri) => (
                         <tr key={ri}>
                           {row.map((cell, ci) => (
-                            <td key={ci}>
+                            <td key={ci} data-label={plainHeaderLabel(b.headers[ci] ?? '')}>
                               <FormattedText text={cell} />
                             </td>
                           ))}
@@ -488,30 +524,40 @@ export function LessonView({
           <div>
             <h2 className="pane-title">Practice {node.id}</h2>
             <p className="stage-summary">
-              Apply what you just read — every drill checks live against Lean 4.
+              {detail.lesson_read
+                ? 'Lesson marked as read. Apply what you read — every drill checks live against Lean 4.'
+                : 'This lesson stays unread until you mark it read manually. Opening drills will not mark it read.'}
             </p>
           </div>
-          {(nextDrill || firstUnsolved) && (
+          <div className="lesson-practice-actions">
             <button
               type="button"
-              className="btn btn-primary"
+              className={`btn ${detail.lesson_read ? 'btn-read-done' : 'btn-primary'}`}
+              aria-pressed={detail.lesson_read}
               disabled={marking}
-              onClick={() =>
-                void handleProceed(
-                  nextDrill?.drillId ?? firstUnsolved?.id,
-                  nextDrill?.variantIndex ?? 0,
-                  nextDrill?.sessionIdx,
-                )
-              }
+              onClick={() => void handleToggleRead()}
             >
-              <IconPlay size={15} />
-              <span>
-                {detail.lesson_read
-                  ? 'Continue to drills'
-                  : 'Mark lesson read & start drills'}
-              </span>
+              <IconCheck size={15} />
+              <span>{detail.lesson_read ? 'Marked read (mark unread)' : 'Mark as read'}</span>
             </button>
-          )}
+
+            {(nextDrill || firstUnsolved) && (
+              <button
+                type="button"
+                className={`btn ${detail.lesson_read ? 'btn-primary' : ''}`}
+                onClick={() =>
+                  handleStartDrill(
+                    nextDrill?.drillId ?? firstUnsolved?.id,
+                    nextDrill?.variantIndex ?? 0,
+                    nextDrill?.sessionIdx,
+                  )
+                }
+              >
+                <IconPlay size={15} />
+                <span>{nextDrill ? 'Start session drill' : 'Start drills'}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         <ul className="drill-list">
@@ -520,7 +566,7 @@ export function LessonView({
               <button
                 type="button"
                 className="drill-row-btn"
-                onClick={() => void handleProceed(d.id, 0, undefined)}
+                onClick={() => handleStartDrill(d.id, 0, undefined)}
               >
                 <span
                   className={`drill-pip ${d.solved_count > 0 ? 'drill-pip-done' : ''}`}

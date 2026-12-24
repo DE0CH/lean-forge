@@ -117,7 +117,10 @@ async fn main() -> Result<()> {
                 .route("/curriculum", get(api_curriculum))
                 .route("/session", get(api_session))
                 .route("/nodes/{id}", get(api_get_node))
-                .route("/lessons/{id}/read", post(api_mark_lesson_read))
+                .route(
+                    "/lessons/{id}/read",
+                    post(api_mark_lesson_read).delete(api_unmark_lesson_read),
+                )
                 .route("/drills/{id}", get(api_get_drill))
                 .route("/check", post(api_check))
                 .route("/predict", post(api_predict))
@@ -508,7 +511,18 @@ async fn api_mark_lesson_read(
         return Err(ApiError::not_found(format!("node `{}` not found", id)));
     }
     state.db.mark_lesson_read(&id)?;
-    Ok(Json(serde_json::json!({ "ok": true, "node_id": id })))
+    Ok(Json(serde_json::json!({ "ok": true, "node_id": id, "lesson_read": true })))
+}
+
+async fn api_unmark_lesson_read(
+    State(state): State<Arc<AppState>>,
+    AxumPath(id): AxumPath<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    if state.bank.get_node(&id).is_none() {
+        return Err(ApiError::not_found(format!("node `{}` not found", id)));
+    }
+    state.db.unmark_lesson_read(&id)?;
+    Ok(Json(serde_json::json!({ "ok": true, "node_id": id, "lesson_read": false })))
 }
 
 #[derive(Deserialize)]

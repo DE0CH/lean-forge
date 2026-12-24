@@ -111,13 +111,13 @@ export function SyntaxGuide() {
             <tbody>
               {COLON_BOUNDARIES.map((row) => (
                 <tr key={row.context}>
-                  <td>
+                  <td data-label="Context">
                     <FormattedText text={row.context} />
                   </td>
-                  <td>
+                  <td data-label="Example">
                     <FormattedText text={row.example} />
                   </td>
-                  <td>
+                  <td data-label="Type ends at">
                     <FormattedText text={row.endsAt} />
                   </td>
                 </tr>
@@ -139,13 +139,13 @@ export function SyntaxGuide() {
             <tbody>
               {CORE_TOKENS.map((row) => (
                 <tr key={row.token}>
-                  <td>
+                  <td data-label="Token">
                     <FormattedText text={row.token} />
                   </td>
-                  <td>
+                  <td data-label="Meaning">
                     <FormattedText text={row.role} />
                   </td>
-                  <td>
+                  <td data-label="Example">
                     <FormattedText text={row.example} />
                   </td>
                 </tr>
@@ -167,13 +167,13 @@ export function SyntaxGuide() {
             <tbody>
               {LOGIC_SYMBOLS.map((row) => (
                 <tr key={row.token}>
-                  <td>
+                  <td data-label="Symbol">
                     <FormattedText text={row.token} />
                   </td>
-                  <td>
+                  <td data-label="Meaning & rules">
                     <FormattedText text={row.role} />
                   </td>
-                  <td>
+                  <td data-label="Example">
                     <FormattedText text={row.example} />
                   </td>
                 </tr>

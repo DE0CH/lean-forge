@@ -280,4 +280,27 @@ impl Database {
         )?;
         Ok(())
     }
+
+    pub fn unmark_lesson_read(&self, node_id: &str) -> Result<()> {
+        let conn = self.conn.lock().expect("db lock poisoned");
+        conn.execute("DELETE FROM lesson_reads WHERE node_id = ?1", params![node_id])?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lesson_read_can_be_marked_and_unmarked() {
+        let db = Database::open(std::path::Path::new(":memory:")).expect("open in-memory db");
+        assert!(!db.load_read_lessons().unwrap().contains("S0.1"));
+
+        db.mark_lesson_read("S0.1").unwrap();
+        assert!(db.load_read_lessons().unwrap().contains("S0.1"));
+
+        db.unmark_lesson_read("S0.1").unwrap();
+        assert!(!db.load_read_lessons().unwrap().contains("S0.1"));
+    }
 }

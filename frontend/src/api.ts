@@ -45,6 +45,12 @@ export function markLessonRead(id: string): Promise<{ ok: boolean; node_id: stri
   })
 }
 
+export function unmarkLessonRead(id: string): Promise<{ ok: boolean; node_id: string }> {
+  return requestJson(`/api/lessons/${encodeURIComponent(id)}/read`, {
+    method: 'DELETE',
+  })
+}
+
 export function fetchDrill(id: string, variant = 0): Promise<DrillDetailResponse> {
   return requestJson(`/api/drills/${encodeURIComponent(id)}?variant=${variant}`)
 }
